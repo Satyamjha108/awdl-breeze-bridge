@@ -1,0 +1,170 @@
+name: Build patched qca_cld3_adrastea.ko (breeze)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/workflows/build-adrastea.yml'
+      - 'patch_inject.py'
+      - 'breeze_defconfig'
+      - 'breeze_symvers.txt'
+  workflow_dispatch:
+
+jobs:
+  build-adrastea:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Install toolchain (Android Clang 12.0.5 r416183b) and dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            gcc-aarch64-linux-gnu binutils-aarch64-linux-gnu \
+            bc bison flex libssl-dev libelf-dev dwarves \
+            python3 cpio xz-utils zip kmod curl tar git
+          mkdir -p "$PWD/aosp-clang"
+          curl -fsSL "https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android12-release/clang-r416183b.tar.gz" \
+            | tar -xz -C "$PWD/aosp-clang"
+          echo "$PWD/aosp-clang/bin" >> "$GITHUB_PATH"
+          "$PWD/aosp-clang/bin/clang" --version
+
+      - name: Clone android12-5.10 GKI kernel & qcacld-3.0 sources
+        run: |
+          git clone --depth=1 --branch android12-5.10 \
+            https://android.googlesource.com/kernel/common.git kernel
+
+          echo "=== Checking sm4450 module repos ==="
+          git clone --depth=1 https://github.com/xiaomi-ravelin/android_kernel_xiaomi_sm4450-modules.git modules || \
+          git clone --depth=1 https://github.com/xiaomi-sm4450-sky/android_kernel_xiaomi_sky-modules.git modules || \
+          git clone --depth=1 https://github.com/xiaomi-6225-AD/android_kernel_xiaomi_sm6225-modules.git modules
+
+          echo "=== Module layout ==="
+          find modules -maxdepth 4 -name "qcacld-3.0" -type d
+          echo "=== Kernel Makefile ==="
+          head -n 5 kernel/Makefile
+
+      - name: Apply raw 802.11 TX injection patch (patch_inject.py)
+        run: |
+          WLAN_DIR="$(find "$PWD/modules" -maxdepth 5 -type d -name "qcacld-3.0" | head -n1)"
+          test -n "$WLAN_DIR"
+          echo "WLAN_DIR=$WLAN_DIR" >> "$GITHUB_ENV"
+          echo "Found WLAN_DIR=$WLAN_DIR"
+          ls -la "$WLAN_DIR/configs/" | head -n 30 || true
+          python3 patch_inject.py "$WLAN_DIR"
+
+      - name: Strip -Werror from qcacld-3.0 Kbuild/Makefiles
+        run: |
+          WLAN_PARENT="$(dirname "${{ env.WLAN_DIR }}")"
+          find "$WLAN_PARENT" -type f \( -name "Kbuild*" -o -name "*defconfig" \) \
+            -exec sed -i 's/CONFIG_PANIC_ON_BUG[[:space:]]*:=[[:space:]]*y/CONFIG_PANIC_ON_BUG := n/g; s/-DPANIC_ON_BUG//g' {} +
+          find "$WLAN_PARENT" -type f \( -name "Kbuild*" -o -name "Makefile*" \) \
+            -exec sed -i 's/-Werror\(=[a-zA-Z0-9_-]*\)\?//g' {} +
+          sed -i 's/-Werror=strict-prototypes//g' kernel/Makefile
+
+      - name: Prepare kernel tree (5.10.209 vermagic + breeze_symvers.txt)
+        run: |
+          KDIR="$PWD/kernel"
+          cp breeze_defconfig "$KDIR/.config"
+          sed -i 's/^SUBLEVEL =.*/SUBLEVEL = 209/' "$KDIR/Makefile"
+          sed -i 's/^EXTRAVERSION =.*/EXTRAVERSION =/' "$KDIR/Makefile"
+          touch "$KDIR/.scmversion"
+
+          "$KDIR/scripts/config" --file "$KDIR/.config" \
+            --set-str CONFIG_LOCALVERSION "" \
+            --disable CONFIG_LOCALVERSION_AUTO \
+            --enable CONFIG_MODVERSIONS \
+            --enable CONFIG_NL80211_TESTMODE \
+            --disable CONFIG_MODULE_SIG_ALL \
+            --disable CONFIG_MODULE_SIG_FORCE
+
+          make -C "$KDIR" \
+            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            CC=clang LLVM=1 LLVM_IAS=1 LOCALVERSION="" \
+            olddefconfig
+
+          make -C "$KDIR" \
+            ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            CC=clang LLVM=1 LLVM_IAS=1 LOCALVERSION="" \
+            -j"$(nproc)" modules_prepare
+
+          cp breeze_symvers.txt "$KDIR/Module.symvers"
+          head -n 5 "$KDIR/Module.symvers"
+          wc -l "$KDIR/Module.symvers"
+
+      - name: Build qca_cld3_adrastea.ko
+        run: |
+          set -o pipefail
+          KDIR="$PWD/kernel"
+          WLAN_DIR="${{ env.WLAN_DIR }}"
+          WLAN_PARENT="$(dirname "$WLAN_DIR")"
+
+          WLAN_PROFILE="default"
+          for prof in adrastea ravelin parrot khaje bengal qca6174; do
+            if [ -f "$WLAN_DIR/configs/${prof}_defconfig" ]; then
+              WLAN_PROFILE="$prof"
+              break
+            fi
+          done
+          echo "Selected WLAN_PROFILE=$WLAN_PROFILE"
+
+          EXTRA_INC=""
+          for d in $(find "$WLAN_PARENT" -maxdepth 4 -type d -name "include" 2>/dev/null); do
+            EXTRA_INC="$EXTRA_INC -I$d"
+          done
+          for d in $(find "$WLAN_DIR/cmn/hif" -maxdepth 3 -type d ! -name pcie ! -name usb ! -name sdio ! -name ipcie 2>/dev/null); do
+            EXTRA_INC="$EXTRA_INC -I$d"
+          done
+
+          mkdir -p "$PWD/extra_inc/soc/qcom" "$PWD/extra_inc/net"
+          for h in $(find "$PWD/modules" "$KDIR" -type f \( -name "icnss2.h" -o -name "cnss2.h" -o -name "cnss_utils.h" -o -name "cnss_prealloc.h" -o -name "cnss_nl.h" \) 2>/dev/null); do
+            base="$(basename "$h")"
+            if [ "$base" = "icnss2.h" ]; then
+              ln -sf "$h" "$PWD/extra_inc/soc/qcom/icnss2.h"
+            else
+              ln -sf "$h" "$PWD/extra_inc/net/$base"
+            fi
+          done
+          if [ ! -e "$PWD/extra_inc/soc/qcom/icnss2.h" ]; then
+            curl -fsSL https://raw.githubusercontent.com/Xiaomi-Redmi-Pad-SE-Resources/android_kernel_xiaomi_sm6225/lineage-23.0/include/soc/qcom/icnss2.h \
+              -o "$PWD/extra_inc/soc/qcom/icnss2.h" || true
+          fi
+          EXTRA_INC="$EXTRA_INC -I$PWD/extra_inc"
+
+          make -C "$KDIR" \
+            M="$WLAN_DIR" \
+            WLAN_ROOT="$WLAN_DIR" \
+            KERNEL_SRC="$KDIR" \
+            MODNAME=adrastea \
+            CONFIG_QCA_CLD_WLAN=m \
+            CONFIG_QCA_CLD_WLAN_PROFILE="$WLAN_PROFILE" \
+            CONFIG_HIF_SNOC=y \
+            CONFIG_ICNSS2=y \
+            ARCH=arm64 \
+            CROSS_COMPILE=aarch64-linux-gnu- \
+            CC=clang \
+            LLVM=1 \
+            LLVM_IAS=1 \
+            LOCALVERSION="" \
+            KBUILD_MODPOST_WARN=1 \
+            KCFLAGS="$EXTRA_INC -DCONFIG_NL80211_TESTMODE=1 -Wno-error -Wno-strict-prototypes -Wno-error=strict-prototypes" \
+            -j"$(nproc)" \
+            modules 2>&1 | tee build.log || {
+              echo "=== FIRST COMPILER ERRORS ==="
+              grep -n "error:" build.log | head -n 40
+              exit 1
+            }
+
+          KO_PATH="$(find "$WLAN_DIR" -maxdepth 2 -name "*.ko" | head -n1)"
+          test -n "$KO_PATH"
+          cp "$KO_PATH" "$PWD/qca_cld3_adrastea.ko"
+          llvm-strip --strip-debug "$PWD/qca_cld3_adrastea.ko"
+          ls -lh "$PWD/qca_cld3_adrastea.ko"
+          modinfo "$PWD/qca_cld3_adrastea.ko"
+
+      - name: Upload qca_cld3_adrastea.ko
+        uses: actions/upload-artifact@v4
+        with:
+          name: breeze-qca_cld3_adrastea
+          path: qca_cld3_adrastea.ko

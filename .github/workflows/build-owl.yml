@@ -3,6 +3,8 @@ name: Build owl (Android ARM64 static)
 on:
   push:
     branches: [ main ]
+    paths:
+      - '.github/workflows/build-owl.yml'
   workflow_dispatch:
 
 jobs:
@@ -16,8 +18,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ninja-build autoconf automake libtool pkg-config flex bison \
-            curl unzip tar xz-utils git python3 make
+            autoconf automake libtool pkg-config flex bison \
+            curl unzip tar xz-utils git python3 make file
 
       - name: Download Android NDK r26d
         run: |
@@ -53,12 +55,13 @@ jobs:
           make -j"$(nproc)"
           make install
 
-          ls -lh "$PREFIX/lib" "$PREFIX/include"
-
-      - name: Clone, patch, and build static owl binary
+      - name: Clone, patch (/dev/tun), and compile owl for Android ARM64
         run: |
           API=31
+          TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
+          CC="$TOOLCHAIN/bin/aarch64-linux-android${API}-clang"
           PREFIX="/tmp/deps-arm64"
+
           git clone --depth 1 --recurse-submodules https://github.com/seemoo-lab/owl.git /tmp/owl
           cd /tmp/owl
 
@@ -66,65 +69,25 @@ jobs:
           sed -i 's|/dev/net/tun|/dev/tun|g' daemon/io.c
           grep -n "/dev/tun" daemon/io.c
 
-          # Skip googletest/tests when cross-compiling for Android
-          sed -i '/add_subdirectory(googletest)/d;/add_subdirectory(tests)/d' CMakeLists.txt
+          echo "=== daemon sources ==="
+          ls -la daemon/
 
-          # Ensure static linking uses our cross-compiled libpcap & libev
-          cat <<'EOF' > /tmp/android-owl.cmake
-          set(CMAKE_SYSTEM_NAME Android)
-          set(CMAKE_ANDROID_ARCH_ABI arm64-v8a)
-          set(CMAKE_SYSTEM_VERSION 31)
-          set(CMAKE_ANDROID_NDK /tmp/android-ndk-r26d)
-          set(CMAKE_FIND_ROOT_PATH /tmp/deps-arm64)
-          EOF
-
-          # Remove missing -lrt / -lpthread link requirements on Android bionic
-          sed -i 's/find_package(Threads REQUIRED)//g' daemon/CMakeLists.txt 2>/dev/null || true
-
-          cmake -B build -G Ninja \
-            -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
-            -DANDROID_ABI=arm64-v8a \
-            -DANDROID_PLATFORM=android-31 \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_PREFIX_PATH="$PREFIX" \
-            -DCMAKE_C_FLAGS="-I$PREFIX/include -D_BSD_SOURCE -D_DEFAULT_SOURCE" \
-            -DCMAKE_EXE_LINKER_FLAGS="-L$PREFIX/lib -static" \
-            -DPCAP_INCLUDE_DIR="$PREFIX/include" \
-            -DPCAP_LIBRARY="$PREFIX/lib/libpcap.a" \
-            -DEV_INCLUDE_DIR="$PREFIX/include" \
-            -DEV_LIBRARY="$PREFIX/lib/libev.a" || {
-              echo "=== Static link cmake failed, trying dynamic libc + static libpcap/libev ==="
-              rm -rf build
-              cmake -B build -G Ninja \
-                -DCMAKE_TOOLCHAIN_FILE="$NDK_HOME/build/cmake/android.toolchain.cmake" \
-                -DANDROID_ABI=arm64-v8a \
-                -DANDROID_PLATFORM=android-31 \
-                -DCMAKE_BUILD_TYPE=Release \
-                -DCMAKE_PREFIX_PATH="$PREFIX" \
-                -DCMAKE_C_FLAGS="-I$PREFIX/include -D_BSD_SOURCE -D_DEFAULT_SOURCE" \
-                -DCMAKE_EXE_LINKER_FLAGS="-L$PREFIX/lib" \
-                -DPCAP_INCLUDE_DIR="$PREFIX/include" \
-                -DPCAP_LIBRARY="$PREFIX/lib/libpcap.a" \
-                -DEV_INCLUDE_DIR="$PREFIX/include" \
-                -DEV_LIBRARY="$PREFIX/lib/libev.a"
+          "$CC" -O2 -Wall -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
+            -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" \
+            radiotap/radiotap.c \
+            src/*.c \
+            daemon/owl.c daemon/core.c daemon/io.c daemon/netutils.c daemon/daemon.c \
+            "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
+            -lm -o "$GITHUB_WORKSPACE/owl" || {
+              echo "=== Fallback: glob all daemon/*.c ==="
+              "$CC" -O2 -Wall -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
+                -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" \
+                radiotap/radiotap.c src/*.c daemon/*.c \
+                "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
+                -lm -o "$GITHUB_WORKSPACE/owl"
             }
 
-          cmake --build build --target owl -j"$(nproc)" || {
-            echo "=== Direct CMake build failed; falling back to direct clang compile ==="
-            TOOLCHAIN="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64"
-            CC="$TOOLCHAIN/bin/aarch64-linux-android${API}-clang"
-            "$CC" -O2 -Wall -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
-              -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" \
-              radiotap/radiotap.c \
-              src/*.c daemon/*.c \
-              "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
-              -lm -o build/daemon/owl
-          }
-
-          OWL_BIN="$(find build -type f -name owl -executable | head -n1)"
-          test -n "$OWL_BIN"
-          "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" "$OWL_BIN"
-          cp "$OWL_BIN" "$GITHUB_WORKSPACE/owl"
+          "$TOOLCHAIN/bin/llvm-strip" "$GITHUB_WORKSPACE/owl"
           file "$GITHUB_WORKSPACE/owl"
           ls -lh "$GITHUB_WORKSPACE/owl"
 
