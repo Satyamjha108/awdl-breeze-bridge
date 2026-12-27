@@ -140,7 +140,14 @@ jobs:
             curl -fsSL https://raw.githubusercontent.com/Xiaomi-Redmi-Pad-SE-Resources/android_kernel_xiaomi_sm6225/lineage-23.0/include/soc/qcom/icnss2.h \
               -o "$PWD/extra_inc/soc/qcom/icnss2.h" || true
           fi
-          EXTRA_INC="$EXTRA_INC -I$PWD/extra_inc"
+          # Ensure quoted #include "cnss_utils.h" inside icnss2.h resolves cleanly
+          if [ -e "$PWD/extra_inc/net/cnss_utils.h" ]; then
+            ln -sf "$PWD/extra_inc/net/cnss_utils.h" "$PWD/extra_inc/soc/qcom/cnss_utils.h"
+          elif [ ! -e "$PWD/extra_inc/soc/qcom/cnss_utils.h" ]; then
+            curl -fsSL https://raw.githubusercontent.com/Xiaomi-Redmi-Pad-SE-Resources/android_kernel_xiaomi_sm6225/lineage-23.0/include/net/cnss_utils.h \
+              -o "$PWD/extra_inc/soc/qcom/cnss_utils.h" || true
+          fi
+          EXTRA_INC="$EXTRA_INC -I$PWD/extra_inc -I$PWD/extra_inc/net -I$PWD/extra_inc/soc/qcom"
 
           make -C "$KDIR" \
             M="$WLAN_DIR" \
