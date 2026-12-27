@@ -38,6 +38,16 @@ object BridgeController {
     private const val STOCK_MOD = "/vendor_dlkm/lib/modules/qca_cld3_adrastea.ko"
     private const val WG_NET_ID = 200
 
+    private val clearProxySnippet = """
+        settings put global http_proxy :0 2>/dev/null || true
+        settings delete global http_proxy 2>/dev/null || true
+        settings delete global global_http_proxy_host 2>/dev/null || true
+        settings delete global global_http_proxy_port 2>/dev/null || true
+        settings delete global global_http_proxy_exclusion_list 2>/dev/null || true
+        settings delete global global_proxy_pac_url 2>/dev/null || true
+        am broadcast -a android.intent.action.PROXY_CHANGE >/dev/null 2>&1 || true
+    """.trimIndent()
+
     private val wgTeardownSnippet = """
         if [ -x "$WG_STOP_SCRIPT" ]; then
           "$WG_STOP_SCRIPT" >/dev/null 2>&1 || true
@@ -125,7 +135,7 @@ object BridgeController {
             """
             echo "[*] Enabling USB Tethering (Phone -> Mac)..."
             $wgTeardownSnippet
-            settings delete global http_proxy 2>/dev/null || true
+            $clearProxySnippet
             svc usb setFunctions rndis 2>&1 || svc usb setFunctions ncm 2>&1 || true
             sleep 1
             echo "[+] USB Share active. USB config: $(getprop sys.usb.config)"
@@ -162,7 +172,7 @@ object BridgeController {
             $wgTeardownSnippet
             killall owl 2>/dev/null || true
             ip -6 rule del lookup main pref 50 2>/dev/null || true
-            settings delete global http_proxy 2>/dev/null || true
+            $clearProxySnippet
             settings put global captive_portal_mode 1 2>/dev/null || true
             if getprop sys.usb.config | grep -qE "rndis|ncm"; then
               svc usb setFunctions mtp 2>/dev/null || true
@@ -285,7 +295,7 @@ object BridgeController {
                 """
                 $wgTeardownSnippet
                 $bringUpRadio
-                settings delete global http_proxy 2>/dev/null || true
+                $clearProxySnippet
                 settings put global captive_portal_mode 0
                 if [ ! -f "$WG_KEY_PATH" ]; then
                   echo "[ERR] Missing $WG_KEY_PATH"

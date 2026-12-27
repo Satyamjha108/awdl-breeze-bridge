@@ -19,8 +19,14 @@ fi
 # Stop BridgeVpnService (tun0) if running so Android netd eBPF IIF_MATCH never drops wg0 replies
 am startservice -n me.satyamkumar.maclink/.BridgeVpnService -a me.satyamkumar.maclink.VPN_STOP >/dev/null 2>&1 || true
 
-# Clear HTTP proxy so ALL apps (WhatsApp, Instagram, Chrome, games, VoIP) use native wg0
+# Clear ALL HTTP proxy keys so Android never sends traffic to a stale LAN proxy
+settings put global http_proxy :0 2>/dev/null || true
 settings delete global http_proxy 2>/dev/null || true
+settings delete global global_http_proxy_host 2>/dev/null || true
+settings delete global global_http_proxy_port 2>/dev/null || true
+settings delete global global_http_proxy_exclusion_list 2>/dev/null || true
+settings delete global global_proxy_pac_url 2>/dev/null || true
+am broadcast -a android.intent.action.PROXY_CHANGE >/dev/null 2>&1 || true
 settings put global captive_portal_mode 0
 
 # Ensure awdl0 route rule to Mac link-local exists
