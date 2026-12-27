@@ -11,15 +11,24 @@ All-in-one wireless and USB internet bridge between **Apple Silicon macOS (`awdl
 
 ## Quick Setup
 
-### 1. macOS Proxy (One Command)
+### 1. macOS Proxy & One-Click Menu Bar Toggle
 ```bash
-chmod +x setup_mac.sh
+chmod +x setup_mac.sh macos-menubar/build.sh
 ./setup_mac.sh
+./macos-menubar/build.sh
+open ~/Applications/"MacLink Menu.app"
 ```
-Check your Mac's IP and `awdl0` IPv6 link-local address anytime:
+**MacLink Menu** puts a tiny icon in your macOS menu bar with:
+- One-click **Start / Stop WireGuard Hotspot** (`Auto WARP/en0` or `Direct en0`)
+- Live **AirDrop** warning (with shortcut to open AirDrop settings)
+- One-click **Copy** for your rotated `awdl0` IPv6, Mac Wi-Fi IP, and WireGuard Public Key
+- Optional one-time **Enable Passwordless Toggle** (scoped `/etc/sudoers.d/maclink-wg` validated via `visudo -cf`)
+
+CLI alternative anytime:
 ```bash
+sudo wifi-bridge-wg start   # or stop | status | start direct
 wifi-bridge status
-wifi-bridge usb   # sets up adb reverse for USB Receive mode
+wifi-bridge usb             # sets up adb reverse for USB Receive mode
 ```
 
 ### 2. Android Device (Rooted)
