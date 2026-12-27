@@ -88,6 +88,7 @@ object BridgeController {
     }
 
     suspend fun enableUsbShareToMac(): String {
+        AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
             echo "[*] Enabling USB Tethering (Phone -> Mac)..."
@@ -102,6 +103,7 @@ object BridgeController {
     }
 
     suspend fun enableUsbReceiveFromMac(port: String): String {
+        AwdlLocalRelay.stop()
         val cleanPort = port.trim().ifEmpty { "8888" }
         val (_, out) = runRoot(
             """
@@ -117,6 +119,7 @@ object BridgeController {
     }
 
     suspend fun enableNormalWifi(): String {
+        AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
             echo "[*] Stopping owl and restoring normal Wi-Fi..."
@@ -143,7 +146,11 @@ object BridgeController {
 
     suspend fun enableLanBridge(macIp: String, port: String): String {
         val cleanIp = macIp.trim()
+        if (cleanIp.isEmpty()) {
+            return "[ERR] Please enter your Mac Wi-Fi IP (run 'wifi-bridge ip' on Mac)."
+        }
         val cleanPort = port.trim().ifEmpty { "8888" }
+        AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
             echo "[*] Switching to Same-Wi-Fi Bridge ($cleanIp:$cleanPort)..."
@@ -169,8 +176,12 @@ object BridgeController {
 
     suspend fun enableAwdlHotspot(channel: String, macAwdlIpv6: String, port: String): String {
         val ch = channel.trim().ifEmpty { "149" }
-        val macV6 = macAwdlIpv6.trim().removePrefix("[").removeSuffix("]")
+        val macV6 = macAwdlIpv6.trim().removePrefix("[").removeSuffix("]").substringBefore("%")
+        if (macV6.isEmpty()) {
+            return "[ERR] Please enter your Mac awdl0 IPv6 (run 'wifi-bridge status' on Mac)."
+        }
         val cleanPort = port.trim().ifEmpty { "8888" }
+        val portInt = cleanPort.toIntOrNull() ?: 8888
         val (_, out) = runRoot(
             """
             set -e
@@ -210,12 +221,13 @@ object BridgeController {
             ip -6 rule del lookup main pref 50 2>/dev/null || true
             ip -6 rule add to "$macV6/128" lookup main pref 50 2>/dev/null || true
             settings put global captive_portal_mode 0
-            settings put global http_proxy "[$macV6%awdl0]:$cleanPort"
-            echo "[+] AWDL Direct Hotspot ready on ch $ch!"
+            settings put global http_proxy "127.0.0.1:$cleanPort"
+            echo "[+] AWDL link ready on ch $ch (make sure Mac AirDrop is Everyone for 10m)."
             ip -6 addr show dev awdl0 | grep inet6 || true
             """.trimIndent()
         )
-        return out
+        val relayMsg = AwdlLocalRelay.start(portInt, macV6, portInt, "awdl0")
+        return "$out\n[+] $relayMsg"
     }
 
     suspend fun pingTest(mode: BridgeMode, macIp: String, macAwdlIpv6: String): String {

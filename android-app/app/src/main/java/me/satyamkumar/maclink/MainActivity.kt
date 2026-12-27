@@ -474,7 +474,7 @@ private fun MacLinkScreen() {
 
         // Footer branding
         Text(
-            "MacLink Hotspot v1.2.0 • Satyam Kumar (@Satyamjha108)",
+            "MacLink Hotspot v1.3.0 • Satyam Kumar (@Satyamjha108)",
             fontSize = 11.sp,
             color = TextSecondary.copy(alpha = 0.7f),
             modifier = Modifier
