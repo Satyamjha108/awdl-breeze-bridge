@@ -127,8 +127,8 @@ private fun MacLinkScreen() {
                     color = TextPrimary,
                 )
                 Text(
-                    "Wireless Bridge for Redmi 13 5G",
-                    fontSize = 13.sp,
+                    "Wireless Bridge • Admin: Satyam Kumar",
+                    fontSize = 12.sp,
                     color = TextSecondary,
                 )
             }
@@ -472,6 +472,16 @@ private fun MacLinkScreen() {
                 )
             }
         }
+
+        // Footer branding
+        Text(
+            "MacLink Hotspot v1.1.0 • Satyam Kumar (@Satyamjha108)",
+            fontSize = 11.sp,
+            color = TextSecondary.copy(alpha = 0.7f),
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(top = 4.dp, bottom = 12.dp),
+        )
     }
 }
 
