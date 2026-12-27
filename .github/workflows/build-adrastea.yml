@@ -35,6 +35,14 @@ jobs:
           git clone --depth=1 --branch android12-5.10 \
             https://android.googlesource.com/kernel/common.git kernel
 
+          # Overlay Qualcomm vendor headers (e.g. linux/qcom-iommu-util.h, cfg80211/nl80211 updates)
+          git clone --depth=1 --branch topaz-t-oss \
+            https://github.com/MiCode/Xiaomi_Kernel_OpenSource.git /tmp/qcom_hdrs || true
+          if [ -d /tmp/qcom_hdrs/include ]; then
+            cp -rn /tmp/qcom_hdrs/include/* kernel/include/ 2>/dev/null || true
+          fi
+          rm -rf /tmp/qcom_hdrs
+
           echo "=== Checking sm4450 module repos ==="
           git clone --depth=1 https://github.com/xiaomi-ravelin/android_kernel_xiaomi_sm4450-modules.git modules || \
           git clone --depth=1 https://github.com/xiaomi-sm4450-sky/android_kernel_xiaomi_sky-modules.git modules || \
