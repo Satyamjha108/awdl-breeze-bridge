@@ -1,545 +1,923 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MacLink Hotspot — Direct macOS ↔ Android Wireless & USB Bridge</title>
-  <meta name="description" content="Share internet between Apple Silicon macOS and rooted Android over 5 GHz AWDL (no router), Same-Wi-Fi LAN proxy, or USB cable. Open source by Satyam Kumar." />
+  <title>MacLink Hotspot: Direct macOS to Android Internet Bridge</title>
+  <meta name="description" content="Share internet between Apple Silicon macOS and rooted Android over 5 GHz AWDL (no router), Same-Wi-Fi LAN proxy, or USB cable. RAM-only kernel loading, zero cloud, MIT open source." />
+  <meta name="author" content="Satyam Kumar" />
+  <link rel="canonical" href="https://satyamkumar.me/awdl-breeze-bridge/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="MacLink Hotspot: Direct macOS to Android Internet Bridge" />
+  <meta property="og:description" content="5 switching modes in one Android app: 5 GHz AWDL peer-to-peer, dual-stack C LAN proxy, USB share, USB reverse tether, and instant stock Wi-Fi restore." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #07090d;
-      --surface: #0e131b;
-      --surface-2: #141b26;
+      color-scheme: dark;
+      --bg: #090b0f;
+      --surface: #10141c;
+      --surface-hi: #151b26;
       --border: rgba(255, 255, 255, 0.08);
-      --border-hi: rgba(56, 189, 248, 0.45);
-      --text: #f3f6fb;
+      --border-hi: rgba(255, 255, 255, 0.18);
+      --text: #f1f5f9;
       --muted: #8b98ab;
-      --cyan: #38bdf8;
-      --emerald: #34d399;
-      --amber: #fbbf24;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --font-display: 'Space Grotesk', -apple-system, sans-serif;
+      --font-body: 'IBM Plex Sans', -apple-system, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, monospace;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; background: var(--bg); color: var(--text); overflow-x: hidden; }
     body {
-      background: var(--bg);
-      color: var(--text);
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-      line-height: 1.55;
-      overflow-x: hidden;
+      font-family: var(--font-body);
+      line-height: 1.58;
       -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+      width: 100%;
     }
 
-    #hero-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      z-index: 0;
-      pointer-events: none;
-      opacity: 0.72;
-    }
-
-    .shell {
-      position: relative;
-      z-index: 1;
+    .wrap {
       max-width: 1120px;
       margin: 0 auto;
       padding: 0 24px;
     }
 
-    /* Nav */
-    nav {
+    /* Header */
+    header.nav {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(9, 11, 15, 0.88);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 22px 0;
-      border-bottom: 1px solid var(--border);
+      height: 62px;
+      gap: 16px;
     }
     .brand {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 10px;
-      font-family: 'Space Grotesk', sans-serif;
+      font-family: var(--font-display);
       font-weight: 700;
-      font-size: 1.08rem;
-      letter-spacing: -0.02em;
+      font-size: 1rem;
       color: var(--text);
       text-decoration: none;
+      letter-spacing: -0.02em;
     }
-    .brand-dot {
-      width: 10px; height: 10px; border-radius: 50%;
-      background: linear-gradient(135deg, var(--cyan), var(--emerald));
-      box-shadow: 0 0 14px rgba(56, 189, 248, 0.7);
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      background: var(--surface-hi);
+      border: 1px solid var(--border-hi);
+      display: grid;
+      place-items: center;
     }
     .nav-links {
       display: flex;
-      gap: 24px;
       align-items: center;
-      font-size: 0.9rem;
+      gap: 24px;
+      font-size: 0.88rem;
     }
     .nav-links a {
       color: var(--muted);
       text-decoration: none;
-      transition: color 0.18s ease;
+      transition: color 0.15s ease;
     }
     .nav-links a:hover { color: var(--text); }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 11px 20px;
-      border-radius: 10px;
-      font-weight: 600;
-      font-size: 0.92rem;
-      text-decoration: none;
-      cursor: pointer;
-      border: 1px solid transparent;
-      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+    .nav-cta {
+      padding: 7px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border-hi);
+      color: var(--text) !important;
+      font-weight: 500;
     }
-    .btn:active { transform: scale(0.98); }
-    .btn-primary {
-      background: var(--text);
-      color: #06080b;
-    }
-    .btn-primary:hover { background: #dbeafe; transform: translateY(-1px); }
-    .btn-ghost {
-      background: rgba(255,255,255,0.03);
-      color: var(--text);
-      border-color: var(--border);
-    }
-    .btn-ghost:hover { border-color: rgba(255,255,255,0.22); }
+    .nav-cta:hover { border-color: var(--accent); color: var(--accent) !important; }
 
     /* Hero */
     .hero {
-      padding: 86px 0 64px;
+      padding-top: 56px;
+      padding-bottom: 64px;
       display: grid;
-      grid-template-columns: 1.25fr 0.75fr;
-      gap: 48px;
-      align-items: end;
+      grid-template-columns: 1fr 1.08fr;
+      gap: 44px;
+      align-items: center;
     }
-    h1 {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: clamp(2.8rem, 6vw, 4.7rem);
-      line-height: 1.02;
+    .hero > *, .mode-card > *, .arch-grid > *, .setup-list > * { min-width: 0; }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.15rem, 5.2vw, 4.1rem);
+      line-height: 1.04;
       letter-spacing: -0.04em;
       font-weight: 700;
     }
-    .hero-accent {
-      background: linear-gradient(95deg, var(--cyan) 0%, var(--emerald) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .hero-copy {
+    .hero-sub {
+      margin-top: 18px;
+      font-size: 1.05rem;
       color: var(--muted);
-      font-size: 1.08rem;
-      max-width: 540px;
-      margin-top: 22px;
+      max-width: 440px;
     }
-    .hero-cta {
+    .hero-actions {
       display: flex;
       flex-wrap: wrap;
       gap: 12px;
-      margin-top: 30px;
+      margin-top: 28px;
     }
-    .hero-meta {
-      border-left: 2px solid var(--border);
-      padding-left: 20px;
-      display: grid;
-      gap: 16px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.82rem;
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 20px;
+      border-radius: 9px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease;
     }
-    .meta-row { display: flex; justify-content: space-between; gap: 18px; }
-    .meta-k { color: var(--muted); }
-    .meta-v { color: var(--text); font-weight: 600; }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--accent); color: #04131c; }
+    .btn-primary:hover { background: #7dd3fc; }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--text);
+      border-color: var(--border-hi);
+    }
+    .btn-secondary:hover { border-color: var(--accent); }
 
-    /* Interactive Mode Switcher */
-    section { padding: 64px 0; border-top: 1px solid var(--border); }
+    .hero-note {
+      margin-top: 18px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    /* 3D Hardware Stage */
+    .stage-box {
+      position: relative;
+      height: 390px;
+      width: 100%;
+      max-width: 100%;
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      overflow: hidden;
+    }
+    .hero-sub, .hero-note { max-width: 100%; overflow-wrap: break-word; }
+    .cmd code { min-width: 0; overflow-x: auto; white-space: nowrap; }
+    @media (min-width: 901px) { .hero-sub { max-width: 440px; } }
+    #link-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .stage-caption {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .stage-live {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      color: var(--text);
+    }
+    .live-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    /* Quiet band alternation (2 grounds only) */
+    section.band { padding: 68px 0; border-top: 1px solid var(--border); }
+    section.band-tint { background: var(--surface); }
+
     .sec-head {
       display: flex;
       justify-content: space-between;
       align-items: baseline;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
       margin-bottom: 28px;
     }
     h2 {
-      font-family: 'Space Grotesk', sans-serif;
-      font-size: clamp(1.7rem, 3vw, 2.3rem);
+      font-family: var(--font-display);
+      font-size: clamp(1.65rem, 3vw, 2.15rem);
       letter-spacing: -0.03em;
+      font-weight: 700;
     }
-    .sec-note { color: var(--muted); font-size: 0.94rem; max-width: 420px; }
+    .sec-sub {
+      color: var(--muted);
+      font-size: 0.94rem;
+      max-width: 440px;
+    }
 
-    .mode-tabs {
+    /* Mode switcher */
+    .mode-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
-    .mode-tab {
-      background: var(--surface);
-      color: var(--muted);
+    .mode-btn {
+      padding: 9px 15px;
+      border-radius: 8px;
       border: 1px solid var(--border);
-      padding: 10px 16px;
-      border-radius: 10px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.82rem;
+      background: var(--bg);
+      color: var(--muted);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
       cursor: pointer;
-      transition: all 0.16s ease;
+      transition: all 0.14s ease;
     }
-    .mode-tab:hover { color: var(--text); border-color: rgba(255,255,255,0.2); }
-    .mode-tab.active {
-      color: #05080c;
-      background: var(--cyan);
-      border-color: var(--cyan);
+    .mode-btn:hover { color: var(--text); border-color: var(--border-hi); }
+    .mode-btn.active {
+      background: var(--accent);
+      color: #04131c;
+      border-color: var(--accent);
       font-weight: 600;
     }
-    .mode-panel {
-      background: linear-gradient(180deg, rgba(20, 27, 38, 0.92), rgba(11, 15, 22, 0.95));
+    .mode-card {
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 14px;
       padding: 28px;
       display: grid;
-      grid-template-columns: 1.1fr 0.9fr;
+      grid-template-columns: 1.05fr 0.95fr;
       gap: 28px;
-      backdrop-filter: blur(12px);
+      align-items: start;
     }
-    .mode-title { font-family: 'Space Grotesk', sans-serif; font-size: 1.45rem; margin-bottom: 8px; }
-    .mode-desc { color: var(--muted); margin-bottom: 16px; }
-    .mode-flow {
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.82rem;
-      background: #070a0f;
+    .mode-card h3 {
+      font-family: var(--font-display);
+      font-size: 1.38rem;
+      letter-spacing: -0.02em;
+      margin-bottom: 10px;
+    }
+    .mode-card p { color: var(--muted); font-size: 0.95rem; }
+    .mode-meta {
+      margin-top: 16px;
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      color: var(--accent);
+    }
+    .flow-box {
+      background: #06080c;
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 10px;
       padding: 18px;
-      color: var(--emerald);
-      white-space: pre-wrap;
-      line-height: 1.7;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      line-height: 1.72;
+      color: var(--ok);
+      overflow-x: auto;
+      white-space: pre;
     }
 
-    /* Bento Grid (Asymmetric) */
-    .bento {
+    /* Measured proof table */
+    .metrics {
       display: grid;
-      grid-template-columns: repeat(12, 1fr);
-      gap: 14px;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      background: var(--surface);
     }
-    .card {
+    .metric {
+      padding: 24px 22px;
+      border-right: 1px solid var(--border);
+    }
+    .metric:last-child { border-right: none; }
+    .metric-val {
+      font-family: var(--font-mono);
+      font-size: 1.65rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      color: var(--text);
+    }
+    .metric-k {
+      margin-top: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    /* Asymmetric architecture grid */
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1.3fr 0.7fr;
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .arch-grid.flip { grid-template-columns: 0.8fr 1.2fr; }
+    .tile {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px;
+    }
+    .tile h3 {
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      margin-bottom: 8px;
+    }
+    .tile p {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .tile code {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text);
+      background: rgba(255,255,255,0.06);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    /* Setup steps */
+    .setup-list {
+      display: grid;
+      gap: 16px;
+      min-width: 0;
+    }
+    .step-row {
       background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      padding: 24px;
-      position: relative;
-      overflow: hidden;
-      transition: border-color 0.2s ease, transform 0.2s ease;
-    }
-    .card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
-    .card h3 { font-family: 'Space Grotesk', sans-serif; font-size: 1.18rem; margin-bottom: 8px; }
-    .card p { color: var(--muted); font-size: 0.92rem; }
-    .span-7 { grid-column: span 7; }
-    .span-5 { grid-column: span 5; }
-    .span-6 { grid-column: span 6; }
-    .span-4 { grid-column: span 4; }
-    .span-8 { grid-column: span 8; }
-
-    /* Code block */
-    .cmd-box {
-      background: #070a0f;
-      border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px 18px;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.84rem;
+      padding: 20px 22px;
+      min-width: 0;
+      max-width: 100%;
+      overflow: hidden;
+    }
+    .step-row h3 {
+      font-family: var(--font-display);
+      font-size: 1.04rem;
+      margin-bottom: 6px;
+    }
+    .step-row p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+    .cmd {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 14px;
-      margin-top: 14px;
+      gap: 12px;
+      background: #06080c;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: #dbeafe;
       overflow-x: auto;
     }
     .copy-btn {
-      background: var(--surface-2);
-      color: var(--text);
-      border: 1px solid var(--border);
-      padding: 6px 10px;
-      border-radius: 7px;
-      font-size: 0.75rem;
-      font-family: 'Inter', sans-serif;
-      cursor: pointer;
       flex-shrink: 0;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-hi);
+      background: var(--surface);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 0.74rem;
+      cursor: pointer;
     }
-    .copy-btn:hover { border-color: var(--cyan); }
+    .copy-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Limits note */
+    .limits {
+      margin-top: 18px;
+      padding: 16px 20px;
+      border-left: 2px solid var(--warn);
+      background: rgba(251, 191, 36, 0.05);
+      border-radius: 0 10px 10px 0;
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+    .limits strong { color: var(--text); }
 
     footer {
-      padding: 38px 0 56px;
+      padding: 36px 0 48px;
       border-top: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
       flex-wrap: wrap;
-      gap: 12px;
+      gap: 16px;
+      font-size: 0.85rem;
       color: var(--muted);
-      font-size: 0.86rem;
     }
     footer a { color: var(--text); text-decoration: none; }
+    footer a:hover { color: var(--accent); }
+    .footer-links { display: flex; gap: 20px; flex-wrap: wrap; }
 
-    @media (max-width: 840px) {
-      .hero, .mode-panel { grid-template-columns: 1fr; }
-      .span-7, .span-5, .span-6, .span-4, .span-8 { grid-column: span 12; }
-      .hero { padding: 54px 0 44px; }
+    @media (max-width: 900px) {
+      .hero, .mode-card, .arch-grid, .arch-grid.flip { grid-template-columns: minmax(0, 1fr); }
+      .stage-box { height: 300px; }
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .metric:nth-child(2) { border-right: none; }
+      .metric:nth-child(1), .metric:nth-child(2) { border-bottom: 1px solid var(--border); }
+      .nav-links .hide-sm { display: none; }
+    }
+    @media (max-width: 520px) {
+      html, body, main, section.band, header.nav { max-width: 100vw; overflow-x: clip; }
+      .wrap { padding-left: 16px; padding-right: 16px; max-width: 100vw; }
+      .hero { padding-top: 36px; padding-bottom: 44px; gap: 28px; }
+      .stage-caption > span:last-child { display: none; }
+      .flow-box { max-width: 100%; font-size: 0.72rem; white-space: pre-wrap; word-break: break-word; }
+      .cmd { max-width: 100%; flex-wrap: wrap; }
+      .cmd code { white-space: normal; word-break: break-all; }
+      .nav-inner { gap: 10px; }
+      .nav-links { gap: 12px; }
+      .brand { white-space: nowrap; }
+      .metrics { grid-template-columns: minmax(0, 1fr); }
+      .metric { border-right: none; border-bottom: 1px solid var(--border); }
+      .metric:last-child { border-bottom: none; }
     }
   </style>
 </head>
 <body>
-  <canvas id="hero-canvas" aria-hidden="true"></canvas>
-
-  <div class="shell">
-    <nav>
-      <a class="brand" href="#">
-        <span class="brand-dot"></span>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+            <path d="M2.5 6.5a7.5 7.5 0 0 1 11 0" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="4" cy="11" r="2" fill="#38bdf8"/>
+            <circle cx="12" cy="11" r="2" fill="#34d399"/>
+            <path d="M6 11h4" stroke="#f1f5f9" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+        </span>
         MacLink Hotspot
       </a>
-      <div class="nav-links">
-        <a href="#modes">Modes</a>
-        <a href="#architecture">Architecture</a>
-        <a href="#install">Setup</a>
-        <a href="https://satyamkumar.me/">Portfolio</a>
-        <a class="btn btn-ghost" href="https://github.com/Satyamjha108/awdl-breeze-bridge" target="_blank" rel="noopener">GitHub</a>
-      </div>
-    </nav>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#modes" class="hide-sm">Modes</a>
+        <a href="#benchmarks" class="hide-sm">Benchmarks</a>
+        <a href="#setup" class="hide-sm">Setup</a>
+        <a href="https://satyamkumar.me/" class="hide-sm">Portfolio</a>
+        <a href="https://github.com/Satyamjha108/awdl-breeze-bridge" target="_blank" rel="noopener" class="nav-cta">GitHub</a>
+      </nav>
+    </div>
+  </header>
 
-    <header class="hero">
-      <div class="reveal">
-        <h1>Your Mac's internet.<br /><span class="hero-accent">Direct to Android.</span></h1>
-        <p class="hero-copy">
-          Five switching modes in one open-source app: 5 GHz AWDL peer-to-peer with no router, dual-stack LAN proxy at full speed, bidirectional USB tethering, and instant return to untouched stock Wi-Fi.
+  <main id="top">
+    <section class="wrap hero" aria-labelledby="hero-title">
+      <div>
+        <h1 id="hero-title">Mac internet.<br/>Direct to Android.</h1>
+        <p class="hero-sub">
+          Five switching modes in one open-source Android app: 5 GHz AWDL without a router, dual-stack LAN proxy, USB tethering both ways, and instant restore to stock Wi-Fi.
         </p>
-        <div class="hero-cta">
-          <a class="btn btn-primary" href="https://github.com/Satyamjha108/awdl-breeze-bridge/actions" target="_blank" rel="noopener">Get Latest APK &amp; Module</a>
-          <a class="btn btn-ghost" href="#install">One-Command Mac Setup</a>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="https://github.com/Satyamjha108/awdl-breeze-bridge/actions" target="_blank" rel="noopener">Download APK</a>
+          <a class="btn btn-secondary" href="#setup">Setup Guide</a>
+        </div>
+        <p class="hero-note">v1.3.0 • Apple Silicon (macOS 14+) &amp; rooted Redmi 13 5G (breeze, KernelSU)</p>
+      </div>
+
+      <div class="stage-box" aria-label="Interactive 3D diagram of MacBook connected to Android phone over selected link mode">
+        <canvas id="link-canvas"></canvas>
+        <div class="stage-caption">
+          <span class="stage-live"><span class="live-dot" id="live-dot"></span><span id="stage-mode-label">5 GHz AWDL · Ch 149 (5745 MHz)</span></span>
+          <span>drag or move pointer</span>
         </div>
       </div>
+    </section>
 
-      <div class="hero-meta reveal">
-        <div class="meta-row"><span class="meta-k">TARGET</span><span class="meta-v">Apple Silicon ↔ Redmi 13 5G</span></div>
-        <div class="meta-row"><span class="meta-k">KERNEL</span><span class="meta-v">adrastea / qcacld-3.0 (5.10 GKI)</span></div>
-        <div class="meta-row"><span class="meta-k">PROXY</span><span class="meta-v">Dual-stack C ([::]:8888)</span></div>
-        <div class="meta-row"><span class="meta-k">SAFETY</span><span class="meta-v">RAM-only insmod (reboot = stock)</span></div>
-      </div>
-    </header>
-
-    <section id="modes">
-      <div class="sec-head reveal">
-        <h2>Five modes. One tap.</h2>
-        <p class="sec-note">Switch between wireless direct P2P, shared Wi-Fi, USB in/out, or stock Wi-Fi from a single screen.</p>
-      </div>
-
-      <div class="mode-tabs reveal" role="tablist">
-        <button class="mode-tab active" data-mode="awdl">1. Direct AWDL</button>
-        <button class="mode-tab" data-mode="lan">2. Same-Wi-Fi</button>
-        <button class="mode-tab" data-mode="usbin">3. USB Receive</button>
-        <button class="mode-tab" data-mode="usbout">4. USB Share</button>
-        <button class="mode-tab" data-mode="stock">5. Normal Wi-Fi</button>
-      </div>
-
-      <div class="mode-panel reveal" id="mode-panel">
-        <div>
-          <h3 class="mode-title" id="mode-title">Direct AWDL Hotspot (5 GHz P2P)</h3>
-          <p class="mode-desc" id="mode-desc">
-            Uses a patched qca_cld3_adrastea.ko module loaded strictly in RAM plus seemoo-lab/owl to talk directly to macOS awdl0. Works even when your phone is completely out of range of the router. Built-in IPv4→IPv6 local relay eliminates Android %awdl0 proxy errors.
-          </p>
-          <p style="font-size:0.84rem;color:var(--cyan);font-family:'JetBrains Mono',monospace;" id="mode-req">
-            Mac: AirDrop → Everyone for 10m • Default Ch 149
-          </p>
+    <section class="band band-tint" id="modes">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Five modes, one tap.</h2>
+          <p class="sec-sub">Pick the link that matches your situation. The 3D diagram above switches path and radio color live.</p>
         </div>
-        <pre class="mode-flow" id="mode-flow">Android Apps (127.0.0.1:8888)
+
+        <div class="mode-bar" role="tablist" aria-label="Connection modes">
+          <button type="button" class="mode-btn active" data-mode="awdl" role="tab" aria-selected="true">1. Direct AWDL</button>
+          <button type="button" class="mode-btn" data-mode="lan" role="tab" aria-selected="false">2. Same-Wi-Fi</button>
+          <button type="button" class="mode-btn" data-mode="usbin" role="tab" aria-selected="false">3. USB Receive</button>
+          <button type="button" class="mode-btn" data-mode="usbout" role="tab" aria-selected="false">4. USB Share</button>
+          <button type="button" class="mode-btn" data-mode="stock" role="tab" aria-selected="false">5. Normal Wi-Fi</button>
+        </div>
+
+        <div class="mode-card" id="mode-card">
+          <div>
+            <h3 id="mode-title">Direct AWDL Hotspot (5 GHz P2P)</h3>
+            <p id="mode-desc">
+              Loads a patched qca_cld3_adrastea.ko module strictly in RAM and runs seemoo-lab/owl to talk straight to macOS awdl0. Works out of range of any router. A built-in IPv4-to-IPv6 relay on 127.0.0.1:8888 fixes Android browsers choking on %awdl0 zone IDs.
+            </p>
+            <p class="mode-meta" id="mode-meta">Requirement: macOS AirDrop set to Everyone for 10 min • Default Ch 149</p>
+          </div>
+          <pre class="flow-box" id="mode-flow">Android Apps (127.0.0.1:8888)
    │  AwdlLocalRelay (IPv4 → IPv6)
    ▼
-owl0 / awdl0 ◀── 5 GHz Ch 149 ──▶ macOS awdl0
-                                      │
-                               mac_wifi_bridge ──▶ en0 ──▶ Internet</pre>
-      </div>
-    </section>
-
-    <section id="architecture">
-      <div class="sec-head reveal">
-        <h2>Engineered so nothing permanently breaks.</h2>
-      </div>
-      <div class="bento">
-        <div class="card span-7 reveal">
-          <h3>RAM-Only Kernel Module Loading</h3>
-          <p>
-            No custom ROM flash, no writes to <code>/vendor_dlkm</code>. Firmware configs are overlaid in a temporary <code>tmpfs</code> mount. Rebooting your phone—or tapping <strong>Normal Wi-Fi</strong>—restores the exact stock Qualcomm driver immediately.
-          </p>
-        </div>
-        <div class="card span-5 reveal">
-          <h3>Built-in Local IPv6 Relay</h3>
-          <p>
-            Android browsers choke on link-local <code>%awdl0</code> zone IDs in <code>http_proxy</code>. MacLink Hotspot v1.3.0 runs a local <code>127.0.0.1:8888</code> relay straight to your Mac's scoped <code>awdl0</code> socket.
-          </p>
-        </div>
-        <div class="card span-4 reveal">
-          <h3>0.0% Idle CPU</h3>
-          <p>
-            The dual-stack C proxy sits asleep inside <code>accept()</code> under a macOS LaunchAgent. 1 MB socket buffers and <code>TCP_NODELAY</code> kick in only while traffic moves.
-          </p>
-        </div>
-        <div class="card span-8 reveal">
-          <h3>Cloud-Built via GitHub Actions</h3>
-          <p>
-            Three automated workflows compile <code>qca_cld3_adrastea.ko</code> (<code>clang 12.0.5</code> + <code>android12-5.10</code>), static ARM64 <code>owl</code> (<code>libpcap</code>, <code>libev</code>, <code>libnl-3</code>), and the Material 3 APK without downloading gigabytes locally.
-          </p>
+owl0 / awdl0 ◀─ 5 GHz Ch 149 ─▶ macOS awdl0
+                                    │
+                            mac_wifi_bridge ──▶ en0</pre>
         </div>
       </div>
     </section>
 
-    <section id="install">
-      <div class="sec-head reveal">
-        <h2>Quick Setup</h2>
-        <p class="sec-note">Zero external hardware required. Tested on Apple Silicon (macOS 27.3) &amp; Redmi 13 5G (Android 17, KernelSU).</p>
-      </div>
-      <div class="card reveal">
-        <h3>1. Install the dual-stack Mac proxy</h3>
-        <div class="cmd-box">
-          <code id="cmd-mac">git clone https://github.com/Satyamjha108/awdl-breeze-bridge.git && cd awdl-breeze-bridge && ./setup_mac.sh</code>
-          <button class="copy-btn" data-copy="cmd-mac">Copy</button>
+    <section class="band" id="benchmarks">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Measured on real hardware.</h2>
+          <p class="sec-sub">Captured on an M4 MacBook Air (macOS 27.3, Apple N1 Wi-Fi) and Redmi 13 5G (breeze, Android 17, kernel 5.10.266).</p>
         </div>
-        <h3 style="margin-top:22px;">2. Check your Mac IP &amp; awdl0 IPv6 (or open USB reverse tunnel)</h3>
-        <div class="cmd-box">
-          <code id="cmd-status">wifi-bridge status && wifi-bridge usb</code>
-          <button class="copy-btn" data-copy="cmd-status">Copy</button>
+
+        <div class="metrics">
+          <div class="metric">
+            <div class="metric-val">40.0 Mbps</div>
+            <div class="metric-k">C proxy loopback (10 MB)</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val">5 / 6</div>
+            <div class="metric-k">Direct AWDL ping6 (Ch 149)</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val">0.0%</div>
+            <div class="metric-k">Idle Mac CPU (12.4 MB RAM)</div>
+          </div>
+          <div class="metric">
+            <div class="metric-val">0 bytes</div>
+            <div class="metric-k">Modified in /vendor_dlkm</div>
+          </div>
         </div>
       </div>
     </section>
 
-    <footer>
-      <span>Built by <a href="https://satyamkumar.me/">Satyam Kumar (@Satyamjha108)</a></span>
-      <span>Powered by <code>seemoo-lab/owl</code> • <code>qcacld-3.0</code> • Dual-stack C proxy</span>
-    </footer>
-  </div>
+    <section class="band band-tint" id="architecture">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Built so nothing breaks permanently.</h2>
+        </div>
+
+        <div class="arch-grid">
+          <div class="tile">
+            <h3>RAM-only kernel module loading</h3>
+            <p>
+              Stock <code>qca_cld3_adrastea.ko</code> on breeze only enables RX monitor mode. Our patched build adds raw 802.11 TX injection via <code>WMI_MGMT_TX</code> and loads via manual <code>insmod</code> with a temporary <code>tmpfs</code> overlay for <code>WCNSS_qcom_cfg.ini</code>. Rebooting always returns your phone to untouched stock Wi-Fi.
+            </p>
+          </div>
+          <div class="tile">
+            <h3>Built-in local IPv6 relay</h3>
+            <p>
+              In v1.3.0, <code>AwdlLocalRelay</code> binds <code>127.0.0.1:8888</code> and opens a scoped IPv6 socket to <code>fe80::...%awdl0</code>. Chrome and OkHttp only ever see plain localhost.
+            </p>
+          </div>
+        </div>
+
+        <div class="arch-grid flip">
+          <div class="tile">
+            <h3>Dual-stack C proxy daemon</h3>
+            <p>
+              Replaces Python with a 280-line multithreaded C server listening on <code>[::]:8888</code> with <code>TCP_NODELAY</code>, 1 MB socket buffers, and 256 KB relay buffers under <code>launchd</code>.
+            </p>
+          </div>
+          <div class="tile">
+            <h3>Reproducible GitHub Actions builds</h3>
+            <p>
+              Three cloud workflows compile <code>qca_cld3_adrastea.ko</code> (<code>clang 12.0.5</code> + <code>android12-5.10</code> + <code>breeze_symvers.txt</code>), Android ARM64 <code>owl</code> (patched for <code>/dev/tun</code>), and the Material 3 APK without pulling gigabytes on your Mac.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" id="setup">
+      <div class="wrap">
+        <div class="sec-head">
+          <h2>Setup in three steps.</h2>
+          <p class="sec-sub">No extra hardware required. Keep your stock phone ROM intact.</p>
+        </div>
+
+        <div class="setup-list">
+          <div class="step-row">
+            <h3>1. Install the dual-stack proxy on macOS</h3>
+            <p>Compiles <code>mac_wifi_bridge</code> into <code>~/.local/bin</code>, installs the <code>wifi-bridge</code> CLI, and starts the background LaunchAgent.</p>
+            <div class="cmd">
+              <code id="c1">git clone https://github.com/Satyamjha108/awdl-breeze-bridge.git &amp;&amp; cd awdl-breeze-bridge &amp;&amp; ./setup_mac.sh</code>
+              <button type="button" class="copy-btn" data-copy="c1">Copy</button>
+            </div>
+          </div>
+
+          <div class="step-row">
+            <h3>2. Push binaries &amp; install the APK on rooted Android</h3>
+            <p>Download <code>owl</code>, <code>qca_cld3_adrastea.ko</code>, and <code>app-debug.apk</code> from GitHub Actions artifacts, then push via ADB.</p>
+            <div class="cmd">
+              <code id="c2">adb push owl qca_cld3_adrastea.ko /data/local/tmp/ &amp;&amp; adb install -r app-debug.apk</code>
+              <button type="button" class="copy-btn" data-copy="c2">Copy</button>
+            </div>
+          </div>
+
+          <div class="step-row">
+            <h3>3. Read your Mac addresses or open USB reverse tether</h3>
+            <p>Grant Superuser once in KernelSU / Magisk, enter the printed IP/IPv6 inside the app, and pick a mode.</p>
+            <div class="cmd">
+              <code id="c3">wifi-bridge status &amp;&amp; wifi-bridge usb</code>
+              <button type="button" class="copy-btn" data-copy="c3">Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="limits">
+          <strong>Known limits:</strong> The prebuilt <code>qca_cld3_adrastea.ko</code> targets Redmi 13 5G (<code>breeze</code>, kernel <code>5.10.209-gki</code> modversions). Other Qualcomm devices need their own <code>defconfig</code> and <code>symvers</code>. In Direct AWDL mode, macOS AirDrop must be set to <em>Everyone for 10 Minutes</em>, and macOS turns it back off automatically after 10 minutes.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wrap">
+    <span>Built by <a href="https://satyamkumar.me/">Satyam Kumar (@Satyamjha108)</a></span>
+    <div class="footer-links">
+      <a href="https://github.com/Satyamjha108/awdl-breeze-bridge" target="_blank" rel="noopener">Source</a>
+      <a href="https://github.com/seemoo-lab/owl" target="_blank" rel="noopener">seemoo-lab/owl</a>
+      <a href="https://satyamkumar.me/phone-link-mac/">Phone Link for Mac</a>
+      <a href="https://satyamkumar.me/tare-mac/">Tare Suite</a>
+    </div>
+  </footer>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
   <script>
-    // Mode switcher data
     const MODES = {
       awdl: {
-        title: "Direct AWDL Hotspot (5 GHz P2P)",
-        desc: "Loads patched qca_cld3_adrastea.ko in RAM and runs seemoo-lab/owl to talk directly to macOS awdl0. Works out of range of any router. Built-in IPv4→IPv6 local relay eliminates Android %awdl0 proxy errors.",
-        req: "Mac: AirDrop → Everyone for 10m • Default Ch 149",
-        flow: "Android Apps (127.0.0.1:8888)\n   │  AwdlLocalRelay (IPv4 → IPv6)\n   ▼\nowl0 / awdl0 ◀── 5 GHz Ch 149 ──▶ macOS awdl0\n                                      │\n                               mac_wifi_bridge ──▶ en0 ──▶ Internet"
+        color: 0x38bdf8,
+        hex: '#38bdf8',
+        label: '5 GHz AWDL · Ch 149 (5745 MHz)',
+        arc: true,
+        dir: 1,
+        title: 'Direct AWDL Hotspot (5 GHz P2P)',
+        desc: 'Loads a patched qca_cld3_adrastea.ko module strictly in RAM and runs seemoo-lab/owl to talk straight to macOS awdl0. Works out of range of any router. A built-in IPv4-to-IPv6 relay on 127.0.0.1:8888 fixes Android browsers choking on %awdl0 zone IDs.',
+        meta: 'Requirement: macOS AirDrop set to Everyone for 10 min • Default Ch 149',
+        flow: 'Android Apps (127.0.0.1:8888)\n   │  AwdlLocalRelay (IPv4 → IPv6)\n   ▼\nowl0 / awdl0 ◀─ 5 GHz Ch 149 ─▶ macOS awdl0\n                                    │\n                            mac_wifi_bridge ──▶ en0'
       },
       lan: {
-        title: "Same-Wi-Fi Bridge (High-Speed LAN)",
-        desc: "Keeps normal Android Wi-Fi running and routes HTTP/HTTPS traffic through your Mac's dual-stack C proxy. Ideal for bypassing per-device DNS blocks or captive portals on shared networks.",
-        req: "Both devices on same Wi-Fi • Enter Mac IP from wifi-bridge ip",
-        flow: "Android Apps (Wi-Fi LAN)\n   │  TCP → <Mac IP>:8888\n   ▼\nmacOS mac_wifi_bridge (TCP_NODELAY, 1 MB buffers)\n   │\n   └──▶ en0 ──▶ Router ──▶ Internet"
+        color: 0xfbbf24,
+        hex: '#fbbf24',
+        label: 'Same-Wi-Fi · Dual-Stack LAN Proxy',
+        arc: true,
+        dir: 1,
+        title: 'Same-Wi-Fi Bridge (LAN Proxy)',
+        desc: 'Keeps normal Android Wi-Fi active and routes HTTP/HTTPS through your Mac proxy on port 8888. Useful when a shared Wi-Fi network blocks or sinkholes your phone directly while your Mac works.',
+        meta: 'Fastest wireless option when both devices share one router',
+        flow: 'Android Apps (Wi-Fi LAN)\n   │  TCP → <Mac IP>:8888\n   ▼\nmac_wifi_bridge (TCP_NODELAY, 1 MB buffers)\n   └──▶ en0 ──▶ Router ──▶ Internet'
       },
       usbin: {
-        title: "USB Receive ← Mac (Reverse Tether)",
-        desc: "Maximum wired speed and lowest latency with zero Wi-Fi radios involved. Routes Android proxy traffic straight through an ADB reverse tunnel over your USB cable.",
-        req: "Plug USB cable • Run 'wifi-bridge usb' on Mac",
-        flow: "Android Apps (127.0.0.1:8888)\n   │  adb reverse tcp:8888 tcp:8888\n   ▼\nmacOS mac_wifi_bridge ──▶ en0 ──▶ Internet"
+        color: 0xfb7185,
+        hex: '#fb7185',
+        label: 'USB Receive · ADB Reverse Tunnel',
+        arc: false,
+        dir: 1,
+        title: 'USB Receive ← Mac (Reverse Tether)',
+        desc: 'Zero Wi-Fi radios involved. Routes Android proxy traffic straight into your Mac over a USB cable using adb reverse tcp:8888 tcp:8888.',
+        meta: 'Plug USB cable • Run "wifi-bridge usb" on Mac',
+        flow: 'Android Apps (127.0.0.1:8888)\n   │  adb reverse tcp:8888 tcp:8888\n   ▼\nmac_wifi_bridge ──▶ en0 ──▶ Internet'
       },
       usbout: {
-        title: "USB Share → Mac (USB Tether)",
-        desc: "Shares your phone's 5G or Wi-Fi connection straight to your MacBook over USB using Android RNDIS/NCM tethering.",
-        req: "Plug USB cable • Tap USB Share → Mac",
-        flow: "Phone 5G / Wi-Fi\n   │  rndis0 / ncm0 over USB\n   ▼\nMacBook wired interface ──▶ Internet"
+        color: 0xa78bfa,
+        hex: '#a78bfa',
+        label: 'USB Share · Phone → Mac Tether',
+        arc: false,
+        dir: -1,
+        title: 'USB Share → Mac (USB Tether)',
+        desc: 'Switches Android USB mode to RNDIS/NCM so your MacBook uses your phone 5G or Wi-Fi connection directly over the cable.',
+        meta: 'Plug USB cable • Tap USB Share → Mac',
+        flow: 'Phone 5G / Wi-Fi\n   │  rndis0 / ncm0 over USB\n   ▼\nMacBook wired network ──▶ Internet'
       },
       stock: {
-        title: "Normal Wi-Fi (Untouched Stock)",
-        desc: "Stops owl, shuts down the local relay, clears proxy settings, resets USB to MTP, unloads the patched module, and reloads the original stock Qualcomm driver.",
-        req: "Rebooting also always restores stock Wi-Fi automatically",
-        flow: "killall owl → rmmod adrastea → umount tmpfs\n   ▼\ninsmod /vendor_dlkm/lib/modules/qca_cld3_adrastea.ko\n   ▼\nsvc wifi enable (100% stock)"
+        color: 0x34d399,
+        hex: '#34d399',
+        label: 'Stock Wi-Fi · Restored Cleanly',
+        arc: false,
+        dir: 0,
+        title: 'Normal Wi-Fi (Untouched Stock)',
+        desc: 'Stops owl, closes AwdlLocalRelay, clears http_proxy, resets USB to MTP, unloads the patched module, and reloads the original stock Qualcomm driver.',
+        meta: 'Rebooting also restores stock Wi-Fi automatically',
+        flow: 'killall owl → rmmod adrastea → umount tmpfs\n   ▼\ninsmod /vendor_dlkm/lib/modules/qca_cld3_adrastea.ko\n   ▼\nsvc wifi enable'
       }
     };
 
-    document.querySelectorAll('.mode-tab').forEach(btn => {
+    let currentMode = MODES.awdl;
+    let updateThreeMode = () => {};
+
+    document.querySelectorAll('.mode-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.mode-tab').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.mode-btn').forEach(b => {
+          b.classList.remove('active');
+          b.setAttribute('aria-selected', 'false');
+        });
         btn.classList.add('active');
-        const m = MODES[btn.dataset.mode];
-        document.getElementById('mode-title').textContent = m.title;
-        document.getElementById('mode-desc').textContent = m.desc;
-        document.getElementById('mode-req').textContent = m.req;
-        document.getElementById('mode-flow').textContent = m.flow;
-        gsap.fromTo('#mode-panel', { opacity: 0.5, y: 8 }, { opacity: 1, y: 0, duration: 0.25, ease: 'power2.out' });
+        btn.setAttribute('aria-selected', 'true');
+        currentMode = MODES[btn.dataset.mode];
+        document.getElementById('mode-title').textContent = currentMode.title;
+        document.getElementById('mode-desc').textContent = currentMode.desc;
+        document.getElementById('mode-meta').textContent = currentMode.meta;
+        document.getElementById('mode-flow').textContent = currentMode.flow;
+        document.getElementById('stage-mode-label').textContent = currentMode.label;
+        document.getElementById('live-dot').style.background = currentMode.hex;
+        updateThreeMode(currentMode);
+        if (window.gsap) {
+          gsap.fromTo('#mode-card', { y: 6, opacity: 0.6 }, { y: 0, opacity: 1, duration: 0.24, ease: 'power2.out' });
+        }
       });
     });
 
-    // Copy buttons
     document.querySelectorAll('.copy-btn').forEach(btn => {
       btn.addEventListener('click', async () => {
         const text = document.getElementById(btn.dataset.copy).textContent;
-        await navigator.clipboard.writeText(text);
+        try { await navigator.clipboard.writeText(text); } catch {}
         btn.textContent = 'Copied';
         setTimeout(() => btn.textContent = 'Copy', 1400);
       });
     });
 
-    // GSAP animations
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && window.gsap) {
-      gsap.registerPlugin(ScrollTrigger);
-      gsap.from('.hero .reveal', { y: 24, opacity: 0, duration: 0.75, stagger: 0.12, ease: 'power3.out' });
-      gsap.utils.toArray('section .reveal').forEach(el => {
-        gsap.from(el, {
-          y: 20, opacity: 0, duration: 0.6, ease: 'power2.out',
-          scrollTrigger: { trigger: el, start: 'top 86%', once: true }
-        });
-      });
-    }
-
-    // Three.js lightweight 3D signal wave mesh
-    if (window.THREE && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      const canvas = document.getElementById('hero-canvas');
+    // Real 3D MacBook <-> Redmi radio/cable link scene
+    (function initScene() {
+      const canvas = document.getElementById('link-canvas');
+      if (!window.THREE || !canvas) return;
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 100);
-      camera.position.set(0, 3.8, 9.5);
-      camera.lookAt(0, 0, 0);
+      const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+      camera.position.set(0, 2.35, 6.4);
+      camera.lookAt(0, 0.25, 0);
 
-      const geom = new THREE.PlaneGeometry(24, 14, 48, 28);
-      const pos = geom.attributes.position;
-      const mat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.055, transparent: true, opacity: 0.65 });
-      const points = new THREE.Points(geom, mat);
-      points.rotation.x = -Math.PI / 2.35;
-      points.position.y = -1.6;
-      scene.add(points);
+      scene.add(new THREE.AmbientLight(0xe2e8f0, 1.15));
+      const key = new THREE.DirectionalLight(0xffffff, 1.65);
+      key.position.set(4, 6, 6);
+      scene.add(key);
+      const fill = new THREE.DirectionalLight(0x94a3b8, 0.9);
+      fill.position.set(-3, 2, 4);
+      scene.add(fill);
+      const rim = new THREE.DirectionalLight(0x38bdf8, 1.2);
+      rim.position.set(-4, 3, -3);
+      scene.add(rim);
 
-      let mx = 0, my = 0;
-      addEventListener('pointermove', e => {
-        mx = (e.clientX / innerWidth - 0.5) * 0.8;
-        my = (e.clientY / innerHeight - 0.5) * 0.5;
-      });
+      const group = new THREE.Group();
+      scene.add(group);
+
+      // Subtle floor plane ring
+      const floor = new THREE.Mesh(
+        new THREE.CircleGeometry(3.2, 48),
+        new THREE.MeshBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.22 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.y = -0.7;
+      group.add(floor);
+
+      // MacBook Air slab (left)
+      const macGroup = new THREE.Group();
+      macGroup.position.set(-1.85, -0.35, 0);
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.68, roughness: 0.26 });
+      const screenMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x164e63, emissiveIntensity: 0.95, roughness: 0.18 });
+      const macBase = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.08, 1.3), bodyMat);
+      macGroup.add(macBase);
+      const kb = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.56, 0.68),
+        new THREE.MeshBasicMaterial({ color: 0x1e293b })
+      );
+      kb.rotation.x = -Math.PI / 2;
+      kb.position.set(0, 0.043, -0.1);
+      macGroup.add(kb);
+      const macLid = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.15, 0.06), bodyMat);
+      macLid.position.set(0, 0.57, -0.62);
+      macLid.rotation.x = -0.18;
+      macGroup.add(macLid);
+      const macScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.74, 1.0), screenMat);
+      macScreen.position.set(0, 0.58, -0.585);
+      macScreen.rotation.x = -0.18;
+      macGroup.add(macScreen);
+      macGroup.rotation.y = 0.38;
+      group.add(macGroup);
+
+      // Redmi 13 5G slab (right)
+      const phoneGroup = new THREE.Group();
+      phoneGroup.position.set(1.95, 0.12, 0.15);
+      const phoneBody = new THREE.Mesh(
+        new THREE.BoxGeometry(0.76, 1.56, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.65, roughness: 0.28 })
+      );
+      phoneGroup.add(phoneBody);
+      const phoneScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.66, 1.44),
+        new THREE.MeshStandardMaterial({ color: 0x0b1220, emissive: 0x0e4f5c, emissiveIntensity: 0.95, roughness: 0.14 })
+      );
+      phoneScreen.position.z = 0.055;
+      phoneGroup.add(phoneScreen);
+      const camDot = new THREE.Mesh(
+        new THREE.CircleGeometry(0.032, 16),
+        new THREE.MeshBasicMaterial({ color: 0x020617 })
+      );
+      camDot.position.set(0, 0.62, 0.058);
+      phoneGroup.add(camDot);
+      phoneGroup.rotation.y = -0.38;
+      phoneGroup.rotation.x = -0.1;
+      group.add(phoneGroup);
+
+      // Signal path curve (arc for wireless, low line for USB)
+      const makeCurve = (isArc) => new THREE.QuadraticBezierCurve3(
+        new THREE.Vector3(-1.1, 0.25, -0.15),
+        new THREE.Vector3(0.05, isArc ? 1.85 : -0.45, 0.15),
+        new THREE.Vector3(1.65, isArc ? 0.45 : -0.1, 0.15)
+      );
+
+      let curve = makeCurve(true);
+      const tubeMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 });
+      let tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.024, 8, false), tubeMat);
+      group.add(tube);
+
+      // Moving packet pulses
+      const pulseMat = new THREE.MeshBasicMaterial({ color: 0x7dd3fc });
+      const pulses = [];
+      for (let i = 0; i < 6; i++) {
+        const p = new THREE.Mesh(new THREE.SphereGeometry(0.065, 12, 12), pulseMat);
+        group.add(p);
+        pulses.push({ mesh: p, offset: i / 6 });
+      }
+
+      updateThreeMode = (m) => {
+        tubeMat.color.setHex(m.color);
+        pulseMat.color.setHex(m.color);
+        rim.color.setHex(m.color);
+        tubeMat.opacity = m.dir === 0 ? 0.12 : 0.6;
+        group.remove(tube);
+        tube.geometry.dispose();
+        curve = makeCurve(m.arc);
+        tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, m.arc ? 0.022 : 0.036, 8, false), tubeMat);
+        group.add(tube);
+        pulses.forEach(p => { p.mesh.visible = m.dir !== 0; });
+      };
+
       function resize() {
-        renderer.setSize(innerWidth, innerHeight);
-        camera.aspect = innerWidth / innerHeight;
+        const w = canvas.clientWidth || 500;
+        const h = canvas.clientHeight || 390;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.position.z = w < 520 ? 9.4 : 6.4;
         camera.updateProjectionMatrix();
       }
       resize();
-      addEventListener('resize', resize);
+      window.addEventListener('resize', resize, { passive: true });
+
+      let tx = 0, ty = 0;
+      canvas.parentElement.addEventListener('pointermove', (e) => {
+        const r = canvas.parentElement.getBoundingClientRect();
+        tx = ((e.clientX - r.left) / r.width - 0.5) * 0.55;
+        ty = ((e.clientY - r.top) / r.height - 0.5) * 0.25;
+      }, { passive: true });
 
       const clock = new THREE.Clock();
-      function tick() {
+      function renderFrame() {
         const t = clock.getElapsedTime();
-        for (let i = 0; i < pos.count; i++) {
-          const x = pos.getX(i), y = pos.getY(i);
-          pos.setZ(i, Math.sin(x * 0.45 + t * 0.9) * 0.35 + Math.cos(y * 0.5 + t * 0.7) * 0.25);
+        group.rotation.y += (tx + Math.sin(t * 0.45) * 0.08 - group.rotation.y) * 0.05;
+        group.rotation.x += (ty * 0.5 - group.rotation.x) * 0.05;
+        if (currentMode.dir !== 0) {
+          pulses.forEach(p => {
+            let u = (t * 0.42 + p.offset) % 1;
+            if (currentMode.dir === -1) u = 1 - u;
+            p.mesh.position.copy(curve.getPointAt(u));
+          });
         }
-        pos.needsUpdate = true;
-        camera.position.x += (mx - camera.position.x) * 0.03;
-        camera.position.y += (3.8 - my - camera.position.y) * 0.03;
-        camera.lookAt(0, -0.5, 0);
         renderer.render(scene, camera);
-        requestAnimationFrame(tick);
+        if (!reduced) requestAnimationFrame(renderFrame);
       }
-      tick();
+      renderFrame();
+    })();
+
+    // Restrained GSAP choreography (never dims/hides readable text at rest)
+    if (window.gsap && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.registerPlugin(ScrollTrigger);
+      gsap.from('.hero > div', {
+        y: 12, duration: 0.5, stagger: 0.08, ease: 'power2.out', clearProps: 'transform'
+      });
+      document.querySelectorAll('section.band').forEach(sec => {
+        gsap.from(sec.querySelectorAll('.sec-head, .metrics, .tile, .step-row'), {
+          y: 14, duration: 0.45, stagger: 0.05, ease: 'power2.out', clearProps: 'transform',
+          scrollTrigger: { trigger: sec, start: 'top 92%', once: true }
+        });
+      });
     }
   </script>
 </body>
