@@ -62,6 +62,19 @@ jobs:
           ls -la "$WLAN_DIR/configs/" | head -n 30 || true
           python3 patch_inject.py "$WLAN_DIR"
 
+          # Fix 6 unresolved hdd_debugfs_* symbols when debugfs is disabled in adrastea profile
+          # Placed in wma_main.c to avoid header signature conflicts with wlan_hdd_debugfs.h
+          cat <<'EOF' >> "$WLAN_DIR/core/wma/src/wma_main.c"
+
+          /* Weak stubs for hdd_debugfs_* helpers when wlan_hdd_debugfs.o is omitted */
+          void __attribute__((weak)) hdd_wait_for_debugfs_threads_completion(void) {}
+          int __attribute__((weak)) hdd_debugfs_init(void *hdd_ctx) { (void)hdd_ctx; return 0; }
+          void __attribute__((weak)) hdd_debugfs_exit(void *hdd_ctx) { (void)hdd_ctx; }
+          int __attribute__((weak)) hdd_return_debugfs_threads_count(void) { return 0; }
+          void __attribute__((weak)) hdd_debugfs_thread_increment(void) {}
+          void __attribute__((weak)) hdd_debugfs_thread_decrement(void) {}
+          EOF
+
       - name: Strip -Werror from qcacld-3.0 Kbuild/Makefiles
         run: |
           WLAN_PARENT="$(dirname "${{ env.WLAN_DIR }}")"
