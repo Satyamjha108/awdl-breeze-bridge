@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# Full Layer-3 WireGuard + pfctl NAT server for MacLink Hotspot (WhatsApp, UDP, games, everything!)
+set -euo pipefail
+
+if [ -n "${SUDO_USER:-}" ]; then
+  USER_HOME="$(eval echo "~${SUDO_USER}")"
+else
+  USER_HOME="$HOME"
+fi
+
+WG_DIR="$USER_HOME/.local/share/wifi-bridge/wg"
+RELAY_BIN="$USER_HOME/.local/bin/awdl_udp_relay"
+CONF="$WG_DIR/wg_mac.conf"
+PF_RULE="$WG_DIR/pf_maclink.conf"
+MODE="${2:-auto}"
+
+if [ "${EUID}" -ne 0 ] && [ "${1:-status}" != "status" ]; then
+  exec sudo "$0" "$@"
+fi
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+
+detect_egress() {
+  route -n get 8.8.8.8 2>/dev/null | awk '/interface:/{print $2; exit}'
+}
+
+detect_en0_gw() {
+  netstat -rn -f inet 2>/dev/null | awk '$1=="default" && $4=="en0" {print $2; exit}'
+}
+
+case "${1:-status}" in
+  start)
+    MAC_KEY="$(cat "$WG_DIR/mac.key")"
+    PHONE_PUB="$(cat "$WG_DIR/phone.pub")"
+
+    pkill -f "awdl_udp_relay 51820" 2>/dev/null || true
+    wg-quick down "$CONF" 2>/dev/null || true
+
+    # Detect actual default egress interface (e.g. utun5 when Cloudflare WARP is on, or en0 directly)
+    EGRESS_IF="$(detect_egress || true)"
+    [ -z "$EGRESS_IF" ] && EGRESS_IF="en0"
+    EN0_GW="$(detect_en0_gw || true)"
+
+    if [ "$MODE" = "direct" ] || [ "$MODE" = "en0" ]; then
+      TARGET_IF="en0"
+    else
+      TARGET_IF="$EGRESS_IF"
+    fi
+
+    # Choose safe MTU: WARP/utun is typically 1280, so keep wg inside it cleanly
+    if [[ "$TARGET_IF" == utun* ]]; then
+      WG_MTU=1240
+      MAX_MSS=1200
+    else
+      WG_MTU=1360
+      MAX_MSS=1320
+    fi
+
+    cat <<EOF > "$CONF"
+[Interface]
+PrivateKey = ${MAC_KEY}
+Address = 10.66.66.1/24
+ListenPort = 51821
+MTU = ${WG_MTU}
+
+[Peer]
+PublicKey = ${PHONE_PUB}
+AllowedIPs = 10.66.66.2/32
+EOF
+    chmod 600 "$CONF"
+
+    wg-quick up "$CONF"
+    WG_IF="$(wg show interfaces | awk '{print $1}')"
+    sysctl -w net.inet.ip.forwarding=1 >/dev/null
+
+    # Build pf rules cleanly with bash (no BSD awk newline issues)
+    SCRUB_DONE=0
+    NAT_DONE=0
+    : > "$PF_RULE"
+    while IFS= read -r line || [ -n "$line" ]; do
+      printf '%s\n' "$line" >> "$PF_RULE"
+      case "$line" in
+        scrub-anchor*)
+          if [ "$SCRUB_DONE" -eq 0 ]; then
+            printf 'scrub on %s all max-mss %s\n' "$TARGET_IF" "$MAX_MSS" >> "$PF_RULE"
+            if [ "$TARGET_IF" != "en0" ] && ifconfig en0 >/dev/null 2>&1; then
+              printf 'scrub on en0 all max-mss %s\n' "$MAX_MSS" >> "$PF_RULE"
+            fi
+            SCRUB_DONE=1
+          fi
+          ;;
+        nat-anchor*)
+          if [ "$NAT_DONE" -eq 0 ]; then
+            printf 'nat on %s from 10.66.66.0/24 to any -> (%s)\n' "$TARGET_IF" "$TARGET_IF" >> "$PF_RULE"
+            if [ "$TARGET_IF" != "en0" ] && ifconfig en0 >/dev/null 2>&1; then
+              printf 'nat on en0 from 10.66.66.0/24 to any -> (en0)\n' >> "$PF_RULE"
+            fi
+            NAT_DONE=1
+          fi
+          ;;
+      esac
+    done < /etc/pf.conf
+
+    if [ "$SCRUB_DONE" -eq 0 ]; then
+      printf 'scrub on %s all max-mss %s\n' "$TARGET_IF" "$MAX_MSS" >> "$PF_RULE"
+    fi
+    if [ "$NAT_DONE" -eq 0 ]; then
+      printf 'nat on %s from 10.66.66.0/24 to any -> (%s)\n' "$TARGET_IF" "$TARGET_IF" >> "$PF_RULE"
+    fi
+    if { [ "$MODE" = "direct" ] || [ "$MODE" = "en0" ]; } && [ "$EGRESS_IF" != "en0" ] && [ -n "$EN0_GW" ] && [ -n "$WG_IF" ]; then
+      printf 'pass in quick on %s route-to (en0 %s) inet from 10.66.66.0/24 to any keep state\n' "$WG_IF" "$EN0_GW" >> "$PF_RULE"
+    fi
+
+    pfctl -e 2>/dev/null || true
+    pfctl -f "$PF_RULE"
+
+    # Start SO_RECV_ANYIF UDP relay on [::]:51820 -> 127.0.0.1:51821
+    nohup "$RELAY_BIN" 51820 51821 > /tmp/awdl_udp_relay.log 2>&1 &
+    echo "[+] WireGuard full-tunnel active!"
+    echo "    WG iface:      ${WG_IF:-unknown} (10.66.66.1/24, MTU ${WG_MTU})"
+    echo "    Egress NAT:    ${TARGET_IF} (detected default: ${EGRESS_IF}, mode: ${MODE})"
+    echo "    Forwarding:    $(sysctl -n net.inet.ip.forwarding)"
+    echo "    Mac AWDL IPv6: $(ifconfig awdl0 2>/dev/null | awk '/inet6 fe80/{print $2; exit}' | cut -d% -f1)"
+    echo "    Active NAT:"
+    pfctl -s nat 2>/dev/null | grep -E "10\.66\.66|nat on" || true
+    ;;
+  stop)
+    pkill -f "awdl_udp_relay 51820" 2>/dev/null || true
+    wg-quick down "$CONF" 2>/dev/null || true
+    pfctl -f /etc/pf.conf 2>/dev/null || true
+    sysctl -w net.inet.ip.forwarding=0 >/dev/null
+    echo "[+] WireGuard tunnel and NAT stopped."
+    ;;
+  status)
+    echo "=== Relay ==="
+    pgrep -lf awdl_udp_relay || echo "stopped"
+    echo "=== Egress ==="
+    echo "default route 8.8.8.8 -> $(detect_egress || echo unknown)"
+    echo "ip.forwarding         -> $(sysctl -n net.inet.ip.forwarding)"
+    echo "=== WireGuard ==="
+    sudo wg show 2>/dev/null || echo "not running (run: sudo wifi-bridge-wg start)"
+    echo "=== NAT ==="
+    sudo pfctl -s nat 2>/dev/null | grep -E "10\.66\.66|nat on" || true
+    echo "=== AWDL IPv6 ==="
+    ifconfig awdl0 2>/dev/null | awk '/inet6 fe80/{print $2; exit}' | cut -d% -f1
+    ;;
+  *)
+    echo "Usage: wifi-bridge-wg {start|stop|status} [auto|direct]"
+    exit 1
+    ;;
+esac
