@@ -78,6 +78,15 @@ private fun MacLinkScreen() {
     var macAwdlV6 by remember {
         mutableStateOf(prefs.getString("mac_awdl_v6", "") ?: "")
     }
+    var useWireGuard by remember {
+        mutableStateOf(prefs.getBoolean("use_wireguard", true))
+    }
+    var macWgPub by remember {
+        mutableStateOf(prefs.getString("mac_wg_pub", "") ?: "")
+    }
+    var wgMtu by remember {
+        mutableStateOf(prefs.getString("wg_mtu", "1240") ?: "1240")
+    }
     var port by remember { mutableStateOf(prefs.getString("port", "8888") ?: "8888") }
     var channel by remember { mutableStateOf(prefs.getString("channel", "149") ?: "149") }
     var logs by remember { mutableStateOf("Ready. Tap any mode to switch instantly.") }
@@ -122,6 +131,9 @@ private fun MacLinkScreen() {
         prefs.edit()
             .putString("mac_ip", macIp)
             .putString("mac_awdl_v6", macAwdlV6)
+            .putBoolean("use_wireguard", useWireGuard)
+            .putString("mac_wg_pub", macWgPub)
+            .putString("wg_mtu", wgMtu)
             .putString("port", port)
             .putString("channel", channel)
             .apply()
@@ -243,14 +255,20 @@ private fun MacLinkScreen() {
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        MiniPill("con_mode: ${status.conMode}")
+                        MiniPill("con: ${status.conMode}")
                         MiniPill(if (status.owlRunning) "owl: ON" else "owl: OFF")
-                        MiniPill(if (status.patchedDriverLoaded) "MON_INJ" else "Stock drv")
+                        MiniPill(if (status.wgUp) "wg0: ON" else "wg0: OFF")
+                        if (status.dnsNetActive) {
+                            MiniPill("DNS: 1.1.1.1")
+                        } else {
+                            MiniPill(if (status.patchedDriverLoaded) "MON_INJ" else "Stock drv")
+                        }
                     }
 
                     val ipLine = when {
+                        status.wgUp -> "wg0  ${status.wgIp}   •   awdl0  ${status.awdlIp.substringBefore("/")}"
                         status.activeMode == BridgeMode.AWDL && status.awdlIp.isNotEmpty() -> "awdl0  ${status.awdlIp}"
                         status.wlanIp.isNotEmpty() -> "wlan0  ${status.wlanIp}"
                         else -> "proxy  ${status.httpProxy}"
@@ -276,8 +294,12 @@ private fun MacLinkScreen() {
 
         ModeCard(
             title = "Direct AWDL Hotspot",
-            subtitle = "No router needed • Works out of range of Wi-Fi",
-            badge = "5 GHz P2P",
+            subtitle = if (useWireGuard) {
+                "Full Layer-3 WireGuard • WhatsApp, calls, Chrome, games"
+            } else {
+                "HTTP proxy mode • Works out of range of Wi-Fi"
+            },
+            badge = if (useWireGuard) "WG Full" else "5 GHz P2P",
             icon = Icons.Rounded.WifiTethering,
             accent = AccentAwdl,
             selected = status.activeMode == BridgeMode.AWDL,
@@ -285,10 +307,25 @@ private fun MacLinkScreen() {
             onClick = {
                 savePrefs()
                 busy = true
-                logs = "[*] Starting Direct AWDL Hotspot on ch $channel..."
+                logs = if (useWireGuard) {
+                    "[*] Starting Direct AWDL + WireGuard (wg0) on ch $channel..."
+                } else {
+                    "[*] Starting Direct AWDL Hotspot (HTTP proxy) on ch $channel..."
+                }
                 scope.launch {
-                    logs = BridgeController.enableAwdlHotspot(channel, macAwdlV6, port)
-                    if (logs.contains("Relay active:")) {
+                    if (useWireGuard) {
+                        // Stop tun0 first so Android netd eBPF IIF_MATCH never drops wg0 replies
+                        stopLocalVpnService()
+                    }
+                    logs = BridgeController.enableAwdlHotspot(
+                        channel = channel,
+                        macAwdlIpv6 = macAwdlV6,
+                        port = port,
+                        useWireGuard = useWireGuard,
+                        macWgPubKey = macWgPub,
+                        wgMtu = wgMtu,
+                    )
+                    if (!useWireGuard && logs.contains("Relay active:")) {
                         ensureVpn(port)
                     }
                     status = BridgeController.refreshStatus()
@@ -426,6 +463,53 @@ private fun MacLinkScreen() {
                 )
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Full-Tunnel WireGuard (wg0)",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = TextPrimary,
+                        )
+                        Text(
+                            "Max speed • Native DNS (1.1.1.1) • WhatsApp/UDP",
+                            fontSize = 11.sp,
+                            color = TextSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = useWireGuard,
+                        onCheckedChange = {
+                            useWireGuard = it
+                            savePrefs()
+                        },
+                    )
+                }
+
+                if (useWireGuard) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = macWgPub,
+                            onValueChange = { macWgPub = it },
+                            label = { Text("Mac WG Public Key") },
+                            placeholder = { Text("base64 pubkey") },
+                            singleLine = true,
+                            modifier = Modifier.weight(2.4f),
+                        )
+                        OutlinedTextField(
+                            value = wgMtu,
+                            onValueChange = { wgMtu = it },
+                            label = { Text("MTU") },
+                            singleLine = true,
+                            modifier = Modifier.weight(0.9f),
+                        )
+                    }
+                }
+
+                Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -457,7 +541,7 @@ private fun MacLinkScreen() {
                     busy = true
                     logs = "[*] Running ping test..."
                     scope.launch {
-                        logs = BridgeController.pingTest(status.activeMode, macIp, macAwdlV6)
+                        logs = BridgeController.pingTest(status, macIp, macAwdlV6)
                         busy = false
                     }
                 },
@@ -523,7 +607,7 @@ private fun MacLinkScreen() {
 
         // Footer branding
         Text(
-            "MacLink Hotspot v1.4.0 • Satyam Kumar (@Satyamjha108)",
+            "MacLink Hotspot v1.0 • Satyam Kumar (@Satyamjha108)",
             fontSize = 11.sp,
             color = TextSecondary.copy(alpha = 0.7f),
             modifier = Modifier

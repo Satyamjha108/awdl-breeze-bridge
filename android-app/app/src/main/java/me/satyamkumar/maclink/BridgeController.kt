@@ -18,17 +18,36 @@ data class BridgeStatus(
     val activeMode: BridgeMode = BridgeMode.STOCK,
     val conMode: String = "?",
     val owlRunning: Boolean = false,
+    val wgUp: Boolean = false,
+    val dnsNetActive: Boolean = false,
     val patchedDriverLoaded: Boolean = false,
     val httpProxy: String = "null",
     val usbFuncs: String = "",
     val awdlIp: String = "",
+    val wgIp: String = "",
     val wlanIp: String = "",
 )
 
 object BridgeController {
     private const val MOD_PATH = "/data/local/tmp/qca_cld3_adrastea.ko"
     private const val OWL_PATH = "/data/local/tmp/owl"
+    private const val WG_PATH = "/data/local/tmp/wg"
+    private const val WG_KEY_PATH = "/data/local/tmp/wg_phone.key"
+    private const val WG_START_SCRIPT = "/data/local/tmp/wg_start_redmi.sh"
+    private const val WG_STOP_SCRIPT = "/data/local/tmp/wg_stop_redmi.sh"
     private const val STOCK_MOD = "/vendor_dlkm/lib/modules/qca_cld3_adrastea.ko"
+    private const val WG_NET_ID = 200
+
+    private val wgTeardownSnippet = """
+        if [ -x "$WG_STOP_SCRIPT" ]; then
+          "$WG_STOP_SCRIPT" >/dev/null 2>&1 || true
+        fi
+        service call dnsresolver 9 i32 $WG_NET_ID >/dev/null 2>&1 || true
+        ndc network destroy $WG_NET_ID >/dev/null 2>&1 || true
+        ip rule del pref 100 2>/dev/null || true
+        ip route flush table 100 2>/dev/null || true
+        ip link del dev wg0 2>/dev/null || true
+    """.trimIndent()
 
     suspend fun runRoot(command: String): Pair<Int, String> = withContext(Dispatchers.IO) {
         try {
@@ -54,6 +73,8 @@ object BridgeController {
             echo "USB=$(getprop sys.usb.config 2>/dev/null || echo '')"
             echo "AIP=$(ip -6 addr show dev awdl0 2>/dev/null | awk '/fe80/{print $2; exit}')"
             echo "WIP=$(ip -4 addr show dev wlan0 2>/dev/null | awk '/inet /{print $2; exit}')"
+            echo "WGIP=$(ip -4 addr show dev wg0 2>/dev/null | awk '/inet /{print $2; exit}')"
+            echo "DNS=$(dumpsys dnsresolver 2>/dev/null | grep -q '^NetId: $WG_NET_ID$' && echo 1 || echo 0)"
             """.trimIndent()
         )
         if (code != 0 || !out.contains("ROOT=OK")) {
@@ -64,11 +85,13 @@ object BridgeController {
             .associate { it.substringBefore("=") to it.substringAfter("=") }
 
         val owlRunning = !map["OWL"].isNullOrBlank()
+        val wgIp = map["WGIP"] ?: ""
+        val wgUp = wgIp.isNotEmpty()
         val conMode = map["CON"] ?: "?"
         val proxy = map["PRX"] ?: "null"
         val usbFuncs = map["USB"] ?: ""
         val mode = when {
-            owlRunning || conMode == "4" -> BridgeMode.AWDL
+            owlRunning || conMode == "4" || wgUp -> BridgeMode.AWDL
             usbFuncs.contains("rndis") || usbFuncs.contains("ncm") -> BridgeMode.USB_SHARE
             proxy.startsWith("127.0.0.1:") -> BridgeMode.USB_RECEIVE
             proxy.isNotBlank() && proxy != "null" && proxy != ":0" -> BridgeMode.LAN
@@ -79,10 +102,13 @@ object BridgeController {
             activeMode = mode,
             conMode = conMode,
             owlRunning = owlRunning,
+            wgUp = wgUp,
+            dnsNetActive = map["DNS"] == "1",
             patchedDriverLoaded = map["PAT"] == "1",
             httpProxy = proxy,
             usbFuncs = usbFuncs,
             awdlIp = map["AIP"] ?: "",
+            wgIp = wgIp,
             wlanIp = map["WIP"] ?: "",
         )
     }
@@ -92,6 +118,7 @@ object BridgeController {
         val (_, out) = runRoot(
             """
             echo "[*] Enabling USB Tethering (Phone -> Mac)..."
+            $wgTeardownSnippet
             settings delete global http_proxy 2>/dev/null || true
             svc usb setFunctions rndis 2>&1 || svc usb setFunctions ncm 2>&1 || true
             sleep 1
@@ -108,6 +135,7 @@ object BridgeController {
         val (_, out) = runRoot(
             """
             echo "[*] Enabling USB Reverse Tethering (Mac -> Phone)..."
+            $wgTeardownSnippet
             killall owl 2>/dev/null || true
             settings put global http_proxy "127.0.0.1:$cleanPort"
             settings put global captive_portal_mode 0
@@ -122,7 +150,8 @@ object BridgeController {
         AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
-            echo "[*] Stopping owl and restoring normal Wi-Fi..."
+            echo "[*] Stopping WireGuard/owl and restoring normal Wi-Fi..."
+            $wgTeardownSnippet
             killall owl 2>/dev/null || true
             ip -6 rule del lookup main pref 50 2>/dev/null || true
             settings delete global http_proxy 2>/dev/null || true
@@ -154,6 +183,7 @@ object BridgeController {
         val (_, out) = runRoot(
             """
             echo "[*] Switching to Same-Wi-Fi Bridge ($cleanIp:$cleanPort)..."
+            $wgTeardownSnippet
             killall owl 2>/dev/null || true
             ip -6 rule del lookup main pref 50 2>/dev/null || true
             if [ "$(cat /sys/module/adrastea/parameters/con_mode 2>/dev/null)" = "4" ]; then
@@ -174,55 +204,115 @@ object BridgeController {
         return out
     }
 
-    suspend fun enableAwdlHotspot(channel: String, macAwdlIpv6: String, port: String): String {
+    suspend fun enableAwdlHotspot(
+        channel: String,
+        macAwdlIpv6: String,
+        port: String,
+        useWireGuard: Boolean = true,
+        macWgPubKey: String = "",
+        wgMtu: String = "1240",
+    ): String {
         val ch = channel.trim().ifEmpty { "149" }
         val macV6 = macAwdlIpv6.trim().removePrefix("[").removeSuffix("]").substringBefore("%")
         if (macV6.isEmpty()) {
             return "[ERR] Please enter your Mac awdl0 IPv6 (run 'wifi-bridge status' on Mac)."
         }
+        val cleanPub = macWgPubKey.trim()
+        if (useWireGuard && cleanPub.isEmpty()) {
+            return "[ERR] Enter Mac WireGuard Public Key in Bridge Settings (or turn off Full-Tunnel WireGuard for HTTP proxy mode)."
+        }
+        val cleanMtu = wgMtu.trim().toIntOrNull()?.coerceIn(1100, 1420)?.toString() ?: "1240"
         val cleanPort = port.trim().ifEmpty { "8888" }
         val portInt = cleanPort.toIntOrNull() ?: 8888
-        val (_, out) = runRoot(
-            """
+
+        val bringUpRadio = """
             set -e
             if [ ! -f "$MOD_PATH" ] || [ ! -f "$OWL_PATH" ]; then
               echo "[ERR] Missing $MOD_PATH or $OWL_PATH"
               exit 1
             fi
             chmod +x "$OWL_PATH"
-            echo "[*] Disabling normal Wi-Fi..."
-            svc wifi disable
-            sleep 2
-            if ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms; then
-              echo "[*] Mounting RAM firmware overlay..."
-              if ! mount | grep -q "/vendor/firmware/wlan/qca_cld "; then
-                mount -t tmpfs -o mode=755 tmpfs /vendor/firmware/wlan/qca_cld
-                mkdir -p /vendor/firmware/wlan/qca_cld/adrastea
-                cp /vendor/etc/wifi/adrastea/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
-                cp /vendor/etc/wifi/adrastea/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/adrastea/WCNSS_qcom_cfg.ini
-                chcon -R u:object_r:vendor_firmware_file:s0 /vendor/firmware/wlan/qca_cld
-                chmod -R a+rX /vendor/firmware/wlan/qca_cld
+            if [ "$(cat /sys/module/adrastea/parameters/con_mode 2>/dev/null)" != "4" ] || ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms; then
+              echo "[*] Disabling normal Wi-Fi..."
+              svc wifi disable
+              sleep 2
+              if ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms; then
+                echo "[*] Mounting RAM firmware overlay..."
+                if ! mount | grep -q "/vendor/firmware/wlan/qca_cld "; then
+                  mount -t tmpfs -o mode=755 tmpfs /vendor/firmware/wlan/qca_cld
+                  mkdir -p /vendor/firmware/wlan/qca_cld/adrastea
+                  cp /vendor/etc/wifi/adrastea/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
+                  cp /vendor/etc/wifi/adrastea/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/adrastea/WCNSS_qcom_cfg.ini
+                  chcon -R u:object_r:vendor_firmware_file:s0 /vendor/firmware/wlan/qca_cld
+                  chmod -R a+rX /vendor/firmware/wlan/qca_cld
+                fi
+                echo "[*] Loading patched qca_cld3_adrastea.ko..."
+                rmmod adrastea 2>/dev/null || true
+                sleep 1
+                insmod "$MOD_PATH"
+                sleep 3
               fi
-              echo "[*] Loading patched qca_cld3_adrastea.ko..."
-              rmmod adrastea 2>/dev/null || true
-              sleep 1
-              insmod "$MOD_PATH"
-              sleep 3
+              echo "[*] Switching wlan0 to monitor/injection mode..."
+              echo 4 > /sys/module/adrastea/parameters/con_mode
+              sleep 2
+              ip link set wlan0 up
             fi
-            echo "[*] Switching wlan0 to monitor/injection mode..."
-            echo 4 > /sys/module/adrastea/parameters/con_mode
-            sleep 2
-            ip link set wlan0 up
-            killall owl 2>/dev/null || true
-            echo "[*] Starting owl on channel $ch..."
-            "$OWL_PATH" -i wlan0 -c "$ch" -N > /data/local/tmp/owl.log 2>&1 &
-            sleep 3
+            if ! pidof owl >/dev/null 2>&1; then
+              echo "[*] Starting owl on channel $ch..."
+              "$OWL_PATH" -i wlan0 -c "$ch" -N > /data/local/tmp/owl.log 2>&1 &
+              sleep 3
+            else
+              echo "[*] Reusing running owl instance."
+            fi
             ip -6 route replace fe80::/64 dev awdl0 table main 2>/dev/null || true
             ip -6 rule del lookup main pref 50 2>/dev/null || true
             ip -6 rule add to "$macV6/128" lookup main pref 50 2>/dev/null || true
+        """.trimIndent()
+
+        if (useWireGuard) {
+            AwdlLocalRelay.stop()
+            val (_, out) = runRoot(
+                """
+                $bringUpRadio
+                if [ ! -x "$WG_PATH" ] || [ ! -f "$WG_KEY_PATH" ]; then
+                  echo "[ERR] Missing $WG_PATH or $WG_KEY_PATH"
+                  exit 1
+                fi
+                settings delete global http_proxy 2>/dev/null || true
+                settings put global captive_portal_mode 0
+                if [ -x "$WG_START_SCRIPT" ]; then
+                  "$WG_START_SCRIPT" "$macV6" "$cleanPub" "$cleanMtu"
+                else
+                  ndc network destroy $WG_NET_ID >/dev/null 2>&1 || true
+                  ip link del dev wg0 2>/dev/null || true
+                  ip link add dev wg0 type wireguard
+                  ip address add 10.66.66.2/24 dev wg0
+                  ip link set mtu $cleanMtu up dev wg0
+                  "$WG_PATH" set wg0 private-key "$WG_KEY_PATH" peer "$cleanPub" allowed-ips 0.0.0.0/0 endpoint "[$macV6%awdl0]:51820" persistent-keepalive 15
+                  ip rule del pref 100 2>/dev/null || true
+                  ip route replace default dev wg0 table 100
+                  ip rule add lookup 100 pref 100
+                  ndc network create $WG_NET_ID >/dev/null 2>&1 || true
+                  ndc network interface add $WG_NET_ID wg0 >/dev/null 2>&1 || true
+                  ndc network route add $WG_NET_ID wg0 0.0.0.0/0 >/dev/null 2>&1 || true
+                  ndc network default set $WG_NET_ID >/dev/null 2>&1 || true
+                  ndc network users add $WG_NET_ID 0-99999 >/dev/null 2>&1 || true
+                  service call dnsresolver 8 i32 $WG_NET_ID >/dev/null 2>&1 || true
+                  service call dnsresolver 3 i32 1 i32 140 i32 $WG_NET_ID i32 1800 i32 25 i32 8 i32 64 i32 5000 i32 2 i32 2 s16 "1.1.1.1" s16 "8.8.8.8" i32 0 s16 "" i32 0 i32 0 s16 "" i32 0 i32 0 i32 0 i32 0 i32 0 i32 1 s16 "wg0" >/dev/null 2>&1 || true
+                fi
+                echo "[+] WG_FULL_TUNNEL_OK (MTU $cleanMtu, DNS 1.1.1.1/8.8.8.8, no VpnService)"
+                """.trimIndent()
+            )
+            return out
+        }
+
+        val (_, out) = runRoot(
+            """
+            $bringUpRadio
+            $wgTeardownSnippet
             settings put global captive_portal_mode 0
             settings put global http_proxy "127.0.0.1:$cleanPort"
-            echo "[+] AWDL link ready on ch $ch (make sure Mac AirDrop is Everyone for 10m)."
+            echo "[+] AWDL HTTP proxy ready on ch $ch (make sure Mac AirDrop is Everyone for 10m)."
             ip -6 addr show dev awdl0 | grep inet6 || true
             """.trimIndent()
         )
@@ -230,11 +320,14 @@ object BridgeController {
         return "$out\n[+] $relayMsg"
     }
 
-    suspend fun pingTest(mode: BridgeMode, macIp: String, macAwdlIpv6: String): String {
-        val cmd = if (mode == BridgeMode.AWDL) {
-            "ping6 -c 3 -W 2 ${macAwdlIpv6.trim()}%awdl0 2>&1"
-        } else {
-            "ping -c 3 -W 2 ${macIp.trim()} 2>&1"
+    suspend fun pingTest(status: BridgeStatus, macIp: String, macAwdlIpv6: String): String {
+        val cmd = when {
+            status.activeMode == BridgeMode.AWDL && status.wgUp ->
+                "ping -c 2 -W 2 10.66.66.1 2>&1; echo '---'; ping -c 2 -W 2 8.8.8.8 2>&1; echo '---'; ping -c 1 -W 3 google.com 2>&1"
+            status.activeMode == BridgeMode.AWDL ->
+                "ping6 -c 3 -W 2 ${macAwdlIpv6.trim()}%awdl0 2>&1"
+            else ->
+                "ping -c 3 -W 2 ${macIp.trim()} 2>&1"
         }
         val (_, out) = runRoot(cmd)
         return out
