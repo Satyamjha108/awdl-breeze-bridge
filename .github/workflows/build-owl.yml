@@ -84,14 +84,14 @@ jobs:
             src/*.c \
             daemon/owl.c daemon/core.c daemon/io.c daemon/netutils.c daemon/daemon.c \
             "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
-            "$PREFIX/lib/libnl-genl-3.a" "$PREFIX/lib/libnl-3.a" \
+            "$PREFIX/lib/libnl-route-3.a" "$PREFIX/lib/libnl-genl-3.a" "$PREFIX/lib/libnl-3.a" \
             -lm -o "$GITHUB_WORKSPACE/owl" || {
               echo "=== Fallback: glob all daemon/*.c ==="
               "$CC" -O2 -Wall -Wno-address-of-packed-member -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
                 -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" -I"$PREFIX/include/libnl3" \
                 radiotap/radiotap.c src/*.c daemon/*.c \
                 "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
-                "$PREFIX/lib/libnl-genl-3.a" "$PREFIX/lib/libnl-3.a" \
+                "$PREFIX/lib/libnl-route-3.a" "$PREFIX/lib/libnl-genl-3.a" "$PREFIX/lib/libnl-3.a" \
                 -lm -o "$GITHUB_WORKSPACE/owl"
             }
 
