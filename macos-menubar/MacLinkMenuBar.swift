@@ -278,14 +278,12 @@ final class BridgeViewModel: ObservableObject {
         let action = isWgRunning ? "stop" : "start \(egressMode)"
         isBusy = true
         lastMessage = isWgRunning ? "Stopping WireGuard…" : "Starting WireGuard (\(egressMode))…"
-        let cmd = "'\(wgScript)' \(action)"
+        let cmd = "\"\(wgScript)\" \(action)"
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             // Prefer passwordless sudo if configured; otherwise show native macOS admin prompt
-            var res = Self.runShell("sudo -n \(cmd)")
+            var res = Self.runProcess("/usr/bin/sudo", args: ["-n", self?.wgScript ?? ""] + action.split(separator: " ").map(String.init))
             if res.code != 0 {
-                let escaped = cmd.replacingOccurrences(of: "\\", with: "\\\\")
-                    .replacingOccurrences(of: "\"", with: "\\\"")
-                res = Self.runShell("osascript -e 'do shell script \"\(escaped)\" with administrator privileges'")
+                res = Self.runAdminShell(cmd)
             }
             DispatchQueue.main.async {
                 guard let self = self else { return }
@@ -304,7 +302,7 @@ final class BridgeViewModel: ObservableObject {
         let sub = isProxyRunning ? "stop" : "start"
         let p = proxyScript
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            _ = Self.runShell("'\(p)' \(sub)")
+            _ = Self.runProcess(p, args: [sub])
             DispatchQueue.main.async { self?.refresh() }
         }
     }
@@ -316,15 +314,13 @@ final class BridgeViewModel: ObservableObject {
         let scriptPath = wgScript
         let ruleLine = "\(user) ALL=(root) NOPASSWD: \(scriptPath) start, \(scriptPath) start auto, \(scriptPath) start direct, \(scriptPath) stop, \(scriptPath) status"
         let shellCmd = """
-        printf '%s\\n' '\(ruleLine)' > /tmp/maclink-wg.sudoers && \
-        visudo -cf /tmp/maclink-wg.sudoers && \
-        install -m 0440 -o root -g wheel /tmp/maclink-wg.sudoers /etc/sudoers.d/maclink-wg && \
-        rm -f /tmp/maclink-wg.sudoers
+        cat <<'MACLINK_EOF' > /tmp/maclink-wg.sudoers
+        \(ruleLine)
+        MACLINK_EOF
+        /usr/sbin/visudo -cf /tmp/maclink-wg.sudoers && /usr/bin/install -m 0440 -o root -g wheel /tmp/maclink-wg.sudoers /etc/sudoers.d/maclink-wg && /bin/rm -f /tmp/maclink-wg.sudoers
         """
-        let escaped = shellCmd.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let res = Self.runShell("osascript -e 'do shell script \"\(escaped)\" with administrator privileges'")
+            let res = Self.runAdminShell(shellCmd)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.isBusy = false
@@ -355,11 +351,19 @@ final class BridgeViewModel: ObservableObject {
         }
     }
 
-    private static func runShell(_ cmd: String) -> (code: Int32, out: String) {
+    private static func runAdminShell(_ shellCmd: String) -> (code: Int32, out: String) {
+        let escaped = shellCmd
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            .replacingOccurrences(of: "\n", with: "\\n")
+        return runProcess("/usr/bin/osascript", args: ["-e", "do shell script \"\(escaped)\" with administrator privileges"])
+    }
+
+    private static func runProcess(_ executable: String, args: [String]) -> (code: Int32, out: String) {
         let p = Process()
         let pipe = Pipe()
-        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-c", cmd]
+        p.executableURL = URL(fileURLWithPath: executable)
+        p.arguments = args
         p.standardOutput = pipe
         p.standardError = pipe
         do {
@@ -371,5 +375,9 @@ final class BridgeViewModel: ObservableObject {
         } catch {
             return (-1, error.localizedDescription)
         }
+    }
+
+    private static func runShell(_ cmd: String) -> (code: Int32, out: String) {
+        return runProcess("/bin/zsh", args: ["-c", cmd])
     }
 }
