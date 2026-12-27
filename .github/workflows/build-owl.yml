@@ -58,6 +58,7 @@ jobs:
           # libnl-3 (libnl + libnl-genl for daemon/netutils.c)
           curl -fsSL https://github.com/thom311/libnl/releases/download/libnl3_9_0/libnl-3.9.0.tar.gz | tar -xz -C /tmp/src
           cd /tmp/src/libnl-3.9.0
+          CFLAGS="-O2 -Din_addr_t=uint32_t -include stdint.h" \
           ./configure --host=aarch64-linux-android --prefix="$PREFIX" \
             --enable-static --disable-shared --disable-cli --disable-pthreads
           make -j"$(nproc)"
