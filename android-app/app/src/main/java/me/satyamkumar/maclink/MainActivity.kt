@@ -91,6 +91,25 @@ private fun MacLinkScreen() {
     var channel by remember { mutableStateOf(prefs.getString("channel", "149") ?: "149") }
     var logs by remember { mutableStateOf("Ready. Tap any mode to switch instantly.") }
     var pendingVpnPort by remember { mutableStateOf<Int?>(null) }
+    var pendingWgStart by remember { mutableStateOf(false) }
+
+    fun savePrefs() {
+        prefs.edit()
+            .putString("mac_ip", macIp)
+            .putString("mac_awdl_v6", macAwdlV6)
+            .putBoolean("use_wireguard", useWireGuard)
+            .putString("mac_wg_pub", macWgPub)
+            .putString("wg_mtu", wgMtu)
+            .putString("port", port)
+            .putString("channel", channel)
+            .apply()
+    }
+
+    fun refresh() {
+        scope.launch {
+            status = BridgeController.refreshStatus(context)
+        }
+    }
 
     fun startLocalVpnService(p: Int) {
         val intent = Intent(context, BridgeVpnService::class.java).apply {
@@ -107,13 +126,50 @@ private fun MacLinkScreen() {
         context.startService(intent)
     }
 
+    fun launchAwdlHotspot() {
+        savePrefs()
+        busy = true
+        logs = if (useWireGuard) {
+            "[*] Starting Direct AWDL + WireGuard VPN on ch $channel..."
+        } else {
+            "[*] Starting Direct AWDL Hotspot (HTTP proxy) on ch $channel..."
+        }
+        scope.launch {
+            if (useWireGuard) {
+                stopLocalVpnService()
+            }
+            logs = BridgeController.enableAwdlHotspot(
+                context = context,
+                channel = channel,
+                macAwdlIpv6 = macAwdlV6,
+                port = port,
+                useWireGuard = useWireGuard,
+                macWgPubKey = macWgPub,
+                wgMtu = wgMtu,
+            )
+            if (!useWireGuard && logs.contains("Relay active:")) {
+                val p = port.trim().toIntOrNull() ?: 8888
+                startLocalVpnService(p)
+            }
+            status = BridgeController.refreshStatus(context)
+            busy = false
+        }
+    }
+
     val vpnPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
-            pendingVpnPort?.let { startLocalVpnService(it) }
+            if (pendingWgStart) {
+                launchAwdlHotspot()
+            } else {
+                pendingVpnPort?.let { startLocalVpnService(it) }
+            }
+        } else if (pendingWgStart) {
+            logs = "[ERR] VPN permission is required for WireGuard full-tunnel mode."
         }
         pendingVpnPort = null
+        pendingWgStart = false
     }
 
     fun ensureVpn(portStr: String) {
@@ -127,21 +183,13 @@ private fun MacLinkScreen() {
         }
     }
 
-    fun savePrefs() {
-        prefs.edit()
-            .putString("mac_ip", macIp)
-            .putString("mac_awdl_v6", macAwdlV6)
-            .putBoolean("use_wireguard", useWireGuard)
-            .putString("mac_wg_pub", macWgPub)
-            .putString("wg_mtu", wgMtu)
-            .putString("port", port)
-            .putString("channel", channel)
-            .apply()
-    }
-
-    fun refresh() {
-        scope.launch {
-            status = BridgeController.refreshStatus()
+    fun ensureWgAndLaunch() {
+        val prep = VpnService.prepare(context)
+        if (prep != null) {
+            pendingWgStart = true
+            vpnPermissionLauncher.launch(prep)
+        } else {
+            launchAwdlHotspot()
         }
     }
 
@@ -259,7 +307,7 @@ private fun MacLinkScreen() {
                     ) {
                         MiniPill("con: ${status.conMode}")
                         MiniPill(if (status.owlRunning) "owl: ON" else "owl: OFF")
-                        MiniPill(if (status.wgUp) "wg0: ON" else "wg0: OFF")
+                        MiniPill(if (status.wgVpnUp) "WG VPN: ON" else if (status.wgUp) "wg0: ON" else "WG: OFF")
                         if (status.dnsNetActive) {
                             MiniPill("DNS: 1.1.1.1")
                         } else {
@@ -268,6 +316,7 @@ private fun MacLinkScreen() {
                     }
 
                     val ipLine = when {
+                        status.wgVpnUp -> "tun0  ${status.wgIp}   •   awdl0  ${status.awdlIp.substringBefore("/")}"
                         status.wgUp -> "wg0  ${status.wgIp}   •   awdl0  ${status.awdlIp.substringBefore("/")}"
                         status.activeMode == BridgeMode.AWDL && status.awdlIp.isNotEmpty() -> "awdl0  ${status.awdlIp}"
                         status.wlanIp.isNotEmpty() -> "wlan0  ${status.wlanIp}"
@@ -295,41 +344,20 @@ private fun MacLinkScreen() {
         ModeCard(
             title = "Direct AWDL Hotspot",
             subtitle = if (useWireGuard) {
-                "Full Layer-3 WireGuard • WhatsApp, calls, Chrome, games"
+                "WireGuard VPN • No offline banners • WhatsApp, calls, Chrome"
             } else {
                 "HTTP proxy mode • Works out of range of Wi-Fi"
             },
-            badge = if (useWireGuard) "WG Full" else "5 GHz P2P",
+            badge = if (useWireGuard) "WG VPN" else "5 GHz P2P",
             icon = Icons.Rounded.WifiTethering,
             accent = AccentAwdl,
             selected = status.activeMode == BridgeMode.AWDL,
             enabled = !busy,
             onClick = {
-                savePrefs()
-                busy = true
-                logs = if (useWireGuard) {
-                    "[*] Starting Direct AWDL + WireGuard (wg0) on ch $channel..."
+                if (useWireGuard) {
+                    ensureWgAndLaunch()
                 } else {
-                    "[*] Starting Direct AWDL Hotspot (HTTP proxy) on ch $channel..."
-                }
-                scope.launch {
-                    if (useWireGuard) {
-                        // Stop tun0 first so Android netd eBPF IIF_MATCH never drops wg0 replies
-                        stopLocalVpnService()
-                    }
-                    logs = BridgeController.enableAwdlHotspot(
-                        channel = channel,
-                        macAwdlIpv6 = macAwdlV6,
-                        port = port,
-                        useWireGuard = useWireGuard,
-                        macWgPubKey = macWgPub,
-                        wgMtu = wgMtu,
-                    )
-                    if (!useWireGuard && logs.contains("Relay active:")) {
-                        ensureVpn(port)
-                    }
-                    status = BridgeController.refreshStatus()
-                    busy = false
+                    launchAwdlHotspot()
                 }
             }
         )
@@ -348,8 +376,8 @@ private fun MacLinkScreen() {
                 logs = "[*] Switching to Same-Wi-Fi Bridge..."
                 scope.launch {
                     stopLocalVpnService()
-                    logs = BridgeController.enableLanBridge(macIp, port)
-                    status = BridgeController.refreshStatus()
+                    logs = BridgeController.enableLanBridge(context, macIp, port)
+                    status = BridgeController.refreshStatus(context)
                     busy = false
                 }
             }
@@ -368,8 +396,8 @@ private fun MacLinkScreen() {
                 logs = "[*] Enabling USB Tethering (Phone → Mac)..."
                 scope.launch {
                     stopLocalVpnService()
-                    logs = BridgeController.enableUsbShareToMac()
-                    status = BridgeController.refreshStatus()
+                    logs = BridgeController.enableUsbShareToMac(context)
+                    status = BridgeController.refreshStatus(context)
                     busy = false
                 }
             }
@@ -388,9 +416,9 @@ private fun MacLinkScreen() {
                 busy = true
                 logs = "[*] Enabling USB Reverse Tethering (Mac → Phone)..."
                 scope.launch {
-                    logs = BridgeController.enableUsbReceiveFromMac(port)
+                    logs = BridgeController.enableUsbReceiveFromMac(context, port)
                     ensureVpn(port)
-                    status = BridgeController.refreshStatus()
+                    status = BridgeController.refreshStatus(context)
                     busy = false
                 }
             }
@@ -409,8 +437,8 @@ private fun MacLinkScreen() {
                 logs = "[*] Restoring stock Wi-Fi..."
                 scope.launch {
                     stopLocalVpnService()
-                    logs = BridgeController.enableNormalWifi()
-                    status = BridgeController.refreshStatus()
+                    logs = BridgeController.enableNormalWifi(context)
+                    status = BridgeController.refreshStatus(context)
                     busy = false
                 }
             }
@@ -469,13 +497,13 @@ private fun MacLinkScreen() {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Full-Tunnel WireGuard (wg0)",
+                            "WireGuard VPN (No Offline Banner)",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = TextPrimary,
                         )
                         Text(
-                            "Max speed • Native DNS (1.1.1.1) • WhatsApp/UDP",
+                            "Native VALIDATED network • DNS 1.1.1.1 • WhatsApp/UDP",
                             fontSize = 11.sp,
                             color = TextSecondary,
                         )
@@ -560,8 +588,8 @@ private fun MacLinkScreen() {
                     logs = "[*] Restoring normal Wi-Fi..."
                     scope.launch {
                         stopLocalVpnService()
-                        logs = BridgeController.enableNormalWifi()
-                        status = BridgeController.refreshStatus()
+                        logs = BridgeController.enableNormalWifi(context)
+                        status = BridgeController.refreshStatus(context)
                         busy = false
                     }
                 },

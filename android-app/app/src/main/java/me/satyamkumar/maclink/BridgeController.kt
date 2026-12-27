@@ -1,5 +1,6 @@
 package me.satyamkumar.maclink
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.BufferedReader
@@ -19,6 +20,7 @@ data class BridgeStatus(
     val conMode: String = "?",
     val owlRunning: Boolean = false,
     val wgUp: Boolean = false,
+    val wgVpnUp: Boolean = false,
     val dnsNetActive: Boolean = false,
     val patchedDriverLoaded: Boolean = false,
     val httpProxy: String = "null",
@@ -31,9 +33,7 @@ data class BridgeStatus(
 object BridgeController {
     private const val MOD_PATH = "/data/local/tmp/qca_cld3_adrastea.ko"
     private const val OWL_PATH = "/data/local/tmp/owl"
-    private const val WG_PATH = "/data/local/tmp/wg"
     private const val WG_KEY_PATH = "/data/local/tmp/wg_phone.key"
-    private const val WG_START_SCRIPT = "/data/local/tmp/wg_start_redmi.sh"
     private const val WG_STOP_SCRIPT = "/data/local/tmp/wg_stop_redmi.sh"
     private const val STOCK_MOD = "/vendor_dlkm/lib/modules/qca_cld3_adrastea.ko"
     private const val WG_NET_ID = 200
@@ -62,7 +62,8 @@ object BridgeController {
         }
     }
 
-    suspend fun refreshStatus(): BridgeStatus {
+    suspend fun refreshStatus(context: Context): BridgeStatus {
+        val wgVpnUp = WireGuardVpnManager.isRunning(context)
         val (code, out) = runRoot(
             """
             echo "ROOT=OK"
@@ -74,19 +75,22 @@ object BridgeController {
             echo "AIP=$(ip -6 addr show dev awdl0 2>/dev/null | awk '/fe80/{print $2; exit}')"
             echo "WIP=$(ip -4 addr show dev wlan0 2>/dev/null | awk '/inet /{print $2; exit}')"
             echo "WGIP=$(ip -4 addr show dev wg0 2>/dev/null | awk '/inet /{print $2; exit}')"
+            echo "TUNIP=$(ip -4 addr show dev tun0 2>/dev/null | awk '/inet /{print $2; exit}')"
             echo "DNS=$(dumpsys dnsresolver 2>/dev/null | grep -q '^NetId: $WG_NET_ID$' && echo 1 || echo 0)"
             """.trimIndent()
         )
         if (code != 0 || !out.contains("ROOT=OK")) {
-            return BridgeStatus(hasRoot = false)
+            return BridgeStatus(hasRoot = false, wgVpnUp = wgVpnUp)
         }
         val map = out.lines()
             .filter { it.contains("=") }
             .associate { it.substringBefore("=") to it.substringAfter("=") }
 
         val owlRunning = !map["OWL"].isNullOrBlank()
-        val wgIp = map["WGIP"] ?: ""
-        val wgUp = wgIp.isNotEmpty()
+        val kernelWgIp = map["WGIP"] ?: ""
+        val tunIp = map["TUNIP"] ?: ""
+        val wgIp = if (wgVpnUp && tunIp.isNotEmpty()) tunIp else kernelWgIp
+        val wgUp = wgVpnUp || kernelWgIp.isNotEmpty()
         val conMode = map["CON"] ?: "?"
         val proxy = map["PRX"] ?: "null"
         val usbFuncs = map["USB"] ?: ""
@@ -103,7 +107,8 @@ object BridgeController {
             conMode = conMode,
             owlRunning = owlRunning,
             wgUp = wgUp,
-            dnsNetActive = map["DNS"] == "1",
+            wgVpnUp = wgVpnUp,
+            dnsNetActive = wgVpnUp || map["DNS"] == "1",
             patchedDriverLoaded = map["PAT"] == "1",
             httpProxy = proxy,
             usbFuncs = usbFuncs,
@@ -113,7 +118,8 @@ object BridgeController {
         )
     }
 
-    suspend fun enableUsbShareToMac(): String {
+    suspend fun enableUsbShareToMac(context: Context): String {
+        WireGuardVpnManager.stop(context)
         AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
@@ -129,7 +135,8 @@ object BridgeController {
         return out
     }
 
-    suspend fun enableUsbReceiveFromMac(port: String): String {
+    suspend fun enableUsbReceiveFromMac(context: Context, port: String): String {
+        WireGuardVpnManager.stop(context)
         AwdlLocalRelay.stop()
         val cleanPort = port.trim().ifEmpty { "8888" }
         val (_, out) = runRoot(
@@ -146,7 +153,8 @@ object BridgeController {
         return out
     }
 
-    suspend fun enableNormalWifi(): String {
+    suspend fun enableNormalWifi(context: Context): String {
+        WireGuardVpnManager.stop(context)
         AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
@@ -173,12 +181,13 @@ object BridgeController {
         return out
     }
 
-    suspend fun enableLanBridge(macIp: String, port: String): String {
+    suspend fun enableLanBridge(context: Context, macIp: String, port: String): String {
         val cleanIp = macIp.trim()
         if (cleanIp.isEmpty()) {
             return "[ERR] Please enter your Mac Wi-Fi IP (run 'wifi-bridge ip' on Mac)."
         }
         val cleanPort = port.trim().ifEmpty { "8888" }
+        WireGuardVpnManager.stop(context)
         AwdlLocalRelay.stop()
         val (_, out) = runRoot(
             """
@@ -205,6 +214,7 @@ object BridgeController {
     }
 
     suspend fun enableAwdlHotspot(
+        context: Context,
         channel: String,
         macAwdlIpv6: String,
         port: String,
@@ -221,7 +231,7 @@ object BridgeController {
         if (useWireGuard && cleanPub.isEmpty()) {
             return "[ERR] Enter Mac WireGuard Public Key in Bridge Settings (or turn off Full-Tunnel WireGuard for HTTP proxy mode)."
         }
-        val cleanMtu = wgMtu.trim().toIntOrNull()?.coerceIn(1100, 1420)?.toString() ?: "1240"
+        val cleanMtu = wgMtu.trim().toIntOrNull()?.coerceIn(1100, 1420) ?: 1240
         val cleanPort = port.trim().ifEmpty { "8888" }
         val portInt = cleanPort.toIntOrNull() ?: 8888
 
@@ -271,45 +281,41 @@ object BridgeController {
 
         if (useWireGuard) {
             AwdlLocalRelay.stop()
-            val (_, out) = runRoot(
+            val (rc, out) = runRoot(
                 """
+                $wgTeardownSnippet
                 $bringUpRadio
-                if [ ! -x "$WG_PATH" ] || [ ! -f "$WG_KEY_PATH" ]; then
-                  echo "[ERR] Missing $WG_PATH or $WG_KEY_PATH"
-                  exit 1
-                fi
                 settings delete global http_proxy 2>/dev/null || true
                 settings put global captive_portal_mode 0
-                if [ -x "$WG_START_SCRIPT" ]; then
-                  "$WG_START_SCRIPT" "$macV6" "$cleanPub" "$cleanMtu"
-                else
-                  ndc network destroy $WG_NET_ID >/dev/null 2>&1 || true
-                  ip link del dev wg0 2>/dev/null || true
-                  ip link add dev wg0 type wireguard
-                  ip address add 10.66.66.2/24 dev wg0
-                  ip link set mtu $cleanMtu up dev wg0
-                  "$WG_PATH" set wg0 private-key "$WG_KEY_PATH" peer "$cleanPub" allowed-ips 0.0.0.0/0 endpoint "[$macV6%awdl0]:51820" persistent-keepalive 15
-                  ip rule del pref 100 2>/dev/null || true
-                  ip route replace default dev wg0 table 100
-                  ip rule add lookup 100 pref 100
-                  ndc network create $WG_NET_ID >/dev/null 2>&1 || true
-                  ndc network interface add $WG_NET_ID wg0 >/dev/null 2>&1 || true
-                  ndc network route add $WG_NET_ID wg0 0.0.0.0/0 >/dev/null 2>&1 || true
-                  ndc network default set $WG_NET_ID >/dev/null 2>&1 || true
-                  ndc network users add $WG_NET_ID 0-99999 >/dev/null 2>&1 || true
-                  service call dnsresolver 8 i32 $WG_NET_ID >/dev/null 2>&1 || true
-                  service call dnsresolver 3 i32 1 i32 140 i32 $WG_NET_ID i32 1800 i32 25 i32 8 i32 64 i32 5000 i32 2 i32 2 s16 "1.1.1.1" s16 "8.8.8.8" i32 0 s16 "" i32 0 i32 0 s16 "" i32 0 i32 0 i32 0 i32 0 i32 0 i32 1 s16 "wg0" >/dev/null 2>&1 || true
+                if [ ! -f "$WG_KEY_PATH" ]; then
+                  echo "[ERR] Missing $WG_KEY_PATH"
+                  exit 1
                 fi
-                echo "[+] WG_FULL_TUNNEL_OK (MTU $cleanMtu, DNS 1.1.1.1/8.8.8.8, no VpnService)"
+                echo "[+] AWDL radio ready on ch $ch."
                 """.trimIndent()
             )
-            return out
+            if (rc != 0 || out.contains("[ERR]")) {
+                return out
+            }
+            val (keyRc, privKey) = runRoot("cat \"$WG_KEY_PATH\"")
+            if (keyRc != 0 || privKey.isBlank()) {
+                return "$out\n[ERR] Could not read phone WireGuard key at $WG_KEY_PATH"
+            }
+            val vpnMsg = WireGuardVpnManager.start(
+                context = context,
+                phonePrivateKey = privKey,
+                macPublicKey = cleanPub,
+                macAwdlIpv6 = macV6,
+                mtu = cleanMtu,
+            )
+            return "$out\n$vpnMsg"
         }
 
+        WireGuardVpnManager.stop(context)
         val (_, out) = runRoot(
             """
-            $bringUpRadio
             $wgTeardownSnippet
+            $bringUpRadio
             settings put global captive_portal_mode 0
             settings put global http_proxy "127.0.0.1:$cleanPort"
             echo "[+] AWDL HTTP proxy ready on ch $ch (make sure Mac AirDrop is Everyone for 10m)."
