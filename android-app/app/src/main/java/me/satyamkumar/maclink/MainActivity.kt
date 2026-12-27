@@ -1,9 +1,14 @@
 package me.satyamkumar.maclink
 
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.net.VpnService
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,6 +81,42 @@ private fun MacLinkScreen() {
     var port by remember { mutableStateOf(prefs.getString("port", "8888") ?: "8888") }
     var channel by remember { mutableStateOf(prefs.getString("channel", "149") ?: "149") }
     var logs by remember { mutableStateOf("Ready. Tap any mode to switch instantly.") }
+    var pendingVpnPort by remember { mutableStateOf<Int?>(null) }
+
+    fun startLocalVpnService(p: Int) {
+        val intent = Intent(context, BridgeVpnService::class.java).apply {
+            action = BridgeVpnService.ACTION_START
+            putExtra(BridgeVpnService.EXTRA_PORT, p)
+        }
+        context.startService(intent)
+    }
+
+    fun stopLocalVpnService() {
+        val intent = Intent(context, BridgeVpnService::class.java).apply {
+            action = BridgeVpnService.ACTION_STOP
+        }
+        context.startService(intent)
+    }
+
+    val vpnPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        if (res.resultCode == Activity.RESULT_OK) {
+            pendingVpnPort?.let { startLocalVpnService(it) }
+        }
+        pendingVpnPort = null
+    }
+
+    fun ensureVpn(portStr: String) {
+        val p = portStr.trim().toIntOrNull() ?: 8888
+        val prep = VpnService.prepare(context)
+        if (prep != null) {
+            pendingVpnPort = p
+            vpnPermissionLauncher.launch(prep)
+        } else {
+            startLocalVpnService(p)
+        }
+    }
 
     fun savePrefs() {
         prefs.edit()
@@ -247,6 +288,9 @@ private fun MacLinkScreen() {
                 logs = "[*] Starting Direct AWDL Hotspot on ch $channel..."
                 scope.launch {
                     logs = BridgeController.enableAwdlHotspot(channel, macAwdlV6, port)
+                    if (logs.contains("Relay active:")) {
+                        ensureVpn(port)
+                    }
                     status = BridgeController.refreshStatus()
                     busy = false
                 }
@@ -266,6 +310,7 @@ private fun MacLinkScreen() {
                 busy = true
                 logs = "[*] Switching to Same-Wi-Fi Bridge..."
                 scope.launch {
+                    stopLocalVpnService()
                     logs = BridgeController.enableLanBridge(macIp, port)
                     status = BridgeController.refreshStatus()
                     busy = false
@@ -285,6 +330,7 @@ private fun MacLinkScreen() {
                 busy = true
                 logs = "[*] Enabling USB Tethering (Phone → Mac)..."
                 scope.launch {
+                    stopLocalVpnService()
                     logs = BridgeController.enableUsbShareToMac()
                     status = BridgeController.refreshStatus()
                     busy = false
@@ -306,6 +352,7 @@ private fun MacLinkScreen() {
                 logs = "[*] Enabling USB Reverse Tethering (Mac → Phone)..."
                 scope.launch {
                     logs = BridgeController.enableUsbReceiveFromMac(port)
+                    ensureVpn(port)
                     status = BridgeController.refreshStatus()
                     busy = false
                 }
@@ -324,6 +371,7 @@ private fun MacLinkScreen() {
                 busy = true
                 logs = "[*] Restoring stock Wi-Fi..."
                 scope.launch {
+                    stopLocalVpnService()
                     logs = BridgeController.enableNormalWifi()
                     status = BridgeController.refreshStatus()
                     busy = false
@@ -427,6 +475,7 @@ private fun MacLinkScreen() {
                     busy = true
                     logs = "[*] Restoring normal Wi-Fi..."
                     scope.launch {
+                        stopLocalVpnService()
                         logs = BridgeController.enableNormalWifi()
                         status = BridgeController.refreshStatus()
                         busy = false
@@ -474,7 +523,7 @@ private fun MacLinkScreen() {
 
         // Footer branding
         Text(
-            "MacLink Hotspot v1.3.0 • Satyam Kumar (@Satyamjha108)",
+            "MacLink Hotspot v1.4.0 • Satyam Kumar (@Satyamjha108)",
             fontSize = 11.sp,
             color = TextSecondary.copy(alpha = 0.7f),
             modifier = Modifier
