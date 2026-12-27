@@ -9,6 +9,8 @@ enum class BridgeMode(val label: String) {
     STOCK("Normal Wi-Fi"),
     LAN("Same-Wi-Fi Bridge"),
     AWDL("Direct AWDL Hotspot"),
+    USB_SHARE("USB Share → Mac"),
+    USB_RECEIVE("USB Receive ← Mac"),
 }
 
 data class BridgeStatus(
@@ -18,6 +20,7 @@ data class BridgeStatus(
     val owlRunning: Boolean = false,
     val patchedDriverLoaded: Boolean = false,
     val httpProxy: String = "null",
+    val usbFuncs: String = "",
     val awdlIp: String = "",
     val wlanIp: String = "",
 )
@@ -48,6 +51,7 @@ object BridgeController {
             echo "OWL=$(pidof owl 2>/dev/null || echo '')"
             echo "PAT=$(grep -q wma_mon_inject_raw_frame /proc/kallsyms 2>/dev/null && echo 1 || echo 0)"
             echo "PRX=$(settings get global http_proxy 2>/dev/null || echo null)"
+            echo "USB=$(getprop sys.usb.config 2>/dev/null || echo '')"
             echo "AIP=$(ip -6 addr show dev awdl0 2>/dev/null | awk '/fe80/{print $2; exit}')"
             echo "WIP=$(ip -4 addr show dev wlan0 2>/dev/null | awk '/inet /{print $2; exit}')"
             """.trimIndent()
@@ -62,8 +66,11 @@ object BridgeController {
         val owlRunning = !map["OWL"].isNullOrBlank()
         val conMode = map["CON"] ?: "?"
         val proxy = map["PRX"] ?: "null"
+        val usbFuncs = map["USB"] ?: ""
         val mode = when {
             owlRunning || conMode == "4" -> BridgeMode.AWDL
+            usbFuncs.contains("rndis") || usbFuncs.contains("ncm") -> BridgeMode.USB_SHARE
+            proxy.startsWith("127.0.0.1:") -> BridgeMode.USB_RECEIVE
             proxy.isNotBlank() && proxy != "null" && proxy != ":0" -> BridgeMode.LAN
             else -> BridgeMode.STOCK
         }
@@ -74,9 +81,39 @@ object BridgeController {
             owlRunning = owlRunning,
             patchedDriverLoaded = map["PAT"] == "1",
             httpProxy = proxy,
+            usbFuncs = usbFuncs,
             awdlIp = map["AIP"] ?: "",
             wlanIp = map["WIP"] ?: "",
         )
+    }
+
+    suspend fun enableUsbShareToMac(): String {
+        val (_, out) = runRoot(
+            """
+            echo "[*] Enabling USB Tethering (Phone -> Mac)..."
+            settings delete global http_proxy 2>/dev/null || true
+            svc usb setFunctions rndis 2>&1 || svc usb setFunctions ncm 2>&1 || true
+            sleep 1
+            echo "[+] USB Share active. USB config: $(getprop sys.usb.config)"
+            ip -4 addr show dev rndis0 2>/dev/null || ip -4 addr show dev ncm0 2>/dev/null || true
+            """.trimIndent()
+        )
+        return out
+    }
+
+    suspend fun enableUsbReceiveFromMac(port: String): String {
+        val cleanPort = port.trim().ifEmpty { "8888" }
+        val (_, out) = runRoot(
+            """
+            echo "[*] Enabling USB Reverse Tethering (Mac -> Phone)..."
+            killall owl 2>/dev/null || true
+            settings put global http_proxy "127.0.0.1:$cleanPort"
+            settings put global captive_portal_mode 0
+            echo "[+] Phone proxy set to 127.0.0.1:$cleanPort"
+            echo "[i] On Mac run: wifi-bridge usb (runs adb reverse tcp:$cleanPort tcp:$cleanPort)"
+            """.trimIndent()
+        )
+        return out
     }
 
     suspend fun enableNormalWifi(): String {
@@ -87,6 +124,9 @@ object BridgeController {
             ip -6 rule del lookup main pref 50 2>/dev/null || true
             settings delete global http_proxy 2>/dev/null || true
             settings put global captive_portal_mode 1 2>/dev/null || true
+            if getprop sys.usb.config | grep -qE "rndis|ncm"; then
+              svc usb setFunctions mtp 2>/dev/null || true
+            fi
             echo 0 > /sys/module/adrastea/parameters/con_mode 2>/dev/null || true
             sleep 1
             rmmod adrastea 2>/dev/null || true

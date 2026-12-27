@@ -39,6 +39,8 @@ private val TextSecondary = Color(0xFF94A3B8)
 private val AccentStock = Color(0xFF34D399)
 private val AccentLan = Color(0xFFFBBF24)
 private val AccentAwdl = Color(0xFF38BDF8)
+private val AccentUsbShare = Color(0xFFA78BFA)
+private val AccentUsbRecv = Color(0xFFFB7185)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,6 +101,8 @@ private fun MacLinkScreen() {
         BridgeMode.STOCK -> AccentStock
         BridgeMode.LAN -> AccentLan
         BridgeMode.AWDL -> AccentAwdl
+        BridgeMode.USB_SHARE -> AccentUsbShare
+        BridgeMode.USB_RECEIVE -> AccentUsbRecv
     }
 
     Column(
@@ -266,6 +270,45 @@ private fun MacLinkScreen() {
                 logs = "[*] Switching to Same-Wi-Fi Bridge..."
                 scope.launch {
                     logs = BridgeController.enableLanBridge(macIp, port)
+                    status = BridgeController.refreshStatus()
+                    busy = false
+                }
+            }
+        )
+
+        ModeCard(
+            title = "USB Share → Mac",
+            subtitle = "Share phone's 5G or Wi-Fi to MacBook over USB cable",
+            badge = "USB Out",
+            icon = Icons.Rounded.Usb,
+            accent = AccentUsbShare,
+            selected = status.activeMode == BridgeMode.USB_SHARE,
+            enabled = !busy,
+            onClick = {
+                busy = true
+                logs = "[*] Enabling USB Tethering (Phone → Mac)..."
+                scope.launch {
+                    logs = BridgeController.enableUsbShareToMac()
+                    status = BridgeController.refreshStatus()
+                    busy = false
+                }
+            }
+        )
+
+        ModeCard(
+            title = "USB Receive ← Mac",
+            subtitle = "Use Mac's internet on phone over USB cable (no Wi-Fi)",
+            badge = "USB In",
+            icon = Icons.Rounded.Cable,
+            accent = AccentUsbRecv,
+            selected = status.activeMode == BridgeMode.USB_RECEIVE,
+            enabled = !busy,
+            onClick = {
+                savePrefs()
+                busy = true
+                logs = "[*] Enabling USB Reverse Tethering (Mac → Phone)..."
+                scope.launch {
+                    logs = BridgeController.enableUsbReceiveFromMac(port)
                     status = BridgeController.refreshStatus()
                     busy = false
                 }
