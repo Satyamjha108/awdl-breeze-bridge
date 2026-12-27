@@ -322,6 +322,12 @@ int main(int argc, char **argv) {
     int one = 1, zero = 0;
     setsockopt(lfd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     setsockopt(lfd, IPPROTO_IPV6, IPV6_V6ONLY, &zero, sizeof(zero));
+#ifdef SO_RECV_ANYIF
+    /* Allow macOS awdl0 / peer-to-peer interface TCP connections */
+    setsockopt(lfd, SOL_SOCKET, SO_RECV_ANYIF, &one, sizeof(one));
+#else
+    setsockopt(lfd, SOL_SOCKET, 0x1104, &one, sizeof(one));
+#endif
     tune_socket(lfd);
 
     struct sockaddr_in6 addr;
