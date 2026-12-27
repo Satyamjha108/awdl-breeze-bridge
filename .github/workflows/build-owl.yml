@@ -55,6 +55,14 @@ jobs:
           make -j"$(nproc)"
           make install
 
+          # libnl-3 (libnl + libnl-genl for daemon/netutils.c)
+          curl -fsSL https://github.com/thom311/libnl/releases/download/libnl3_9_0/libnl-3.9.0.tar.gz | tar -xz -C /tmp/src
+          cd /tmp/src/libnl-3.9.0
+          ./configure --host=aarch64-linux-android --prefix="$PREFIX" \
+            --enable-static --disable-shared --disable-cli --disable-pthreads
+          make -j"$(nproc)"
+          make install
+
       - name: Clone, patch (/dev/tun), and compile owl for Android ARM64
         run: |
           API=31
@@ -69,21 +77,20 @@ jobs:
           sed -i 's|/dev/net/tun|/dev/tun|g' daemon/io.c
           grep -n "/dev/tun" daemon/io.c
 
-          echo "=== daemon sources ==="
-          ls -la daemon/
-
-          "$CC" -O2 -Wall -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
-            -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" \
+          "$CC" -O2 -Wall -Wno-address-of-packed-member -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
+            -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" -I"$PREFIX/include/libnl3" \
             radiotap/radiotap.c \
             src/*.c \
             daemon/owl.c daemon/core.c daemon/io.c daemon/netutils.c daemon/daemon.c \
             "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
+            "$PREFIX/lib/libnl-genl-3.a" "$PREFIX/lib/libnl-3.a" \
             -lm -o "$GITHUB_WORKSPACE/owl" || {
               echo "=== Fallback: glob all daemon/*.c ==="
-              "$CC" -O2 -Wall -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
-                -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" \
+              "$CC" -O2 -Wall -Wno-address-of-packed-member -DRADIOTAP_SUPPORT_OVERRIDES -D_BSD_SOURCE -D_DEFAULT_SOURCE \
+                -I. -Isrc -Idaemon -Iradiotap -I"$PREFIX/include" -I"$PREFIX/include/libnl3" \
                 radiotap/radiotap.c src/*.c daemon/*.c \
                 "$PREFIX/lib/libpcap.a" "$PREFIX/lib/libev.a" \
+                "$PREFIX/lib/libnl-genl-3.a" "$PREFIX/lib/libnl-3.a" \
                 -lm -o "$GITHUB_WORKSPACE/owl"
             }
 
