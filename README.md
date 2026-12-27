@@ -1,18 +1,40 @@
-# MacLink Hotspot (`awdl-breeze-bridge`)
+# MacLink Hotspot
 
-Wireless internet bridge between **Apple Silicon macOS (`awdl0` / `en0`)** and **rooted Redmi 13 5G (`breeze`, Android 17, KernelSU, `qca_cld3_adrastea.ko`)** with two wireless modes and one-tap stock Wi-Fi restore.
+All-in-one wireless and USB internet bridge between **Apple Silicon macOS (`awdl0` / `en0`)** and **rooted Android (`qcacld-3.0` / `adrastea`, tested on Redmi 13 5G `breeze`, Android 17, KernelSU)** — built by **Satyam Kumar (`@Satyamjha108`)**.
 
-## Components
-- **`android-app/`** — **MacLink Hotspot** (Kotlin + Jetpack Compose Material 3 app) with 3 modes:
-  1. **Direct AWDL Hotspot** (`awdl0` ↔ `owl0`, 5 GHz P2P, no router required)
-  2. **Same-Wi-Fi Bridge** (dual-stack high-speed LAN proxy via `mac_wifi_bridge`)
-  3. **Normal Wi-Fi** (restores untouched stock `/vendor_dlkm/lib/modules/qca_cld3_adrastea.ko`)
-- **`mac_wifi_bridge.c`** — Dual-stack (IPv4 + IPv6 `[::]:8888`) multi-threaded C HTTP/HTTPS `CONNECT` proxy (`TCP_NODELAY`, 1 MB socket buffers, 256 KB relay buffers).
-- **`awdl_start_redmi.sh` / `awdl_stop_redmi.sh`** — Safe RAM-only `insmod` loader and stock Wi-Fi restorer (leaves `/vendor` and `/vendor_dlkm` completely untouched).
-- **`.github/workflows/`**
-  - `build-app.yml` — Builds `MacLinkHotspot-apk`
-  - `build-owl.yml` — Cross-compiles `seemoo-lab/owl` for Android ARM64 (`/dev/tun` patch + static `libpcap`/`libev`/`libnl-3`)
-  - `build-adrastea.yml` — Builds patched `qca_cld3_adrastea.ko` (`android12-5.10`, `clang-r416183b`, `MON_INJ` raw 802.11 TX injection)
+## 5 Modes Included
+1. **Direct AWDL Hotspot** — 5 GHz peer-to-peer link (`awdl0` ↔ `owl0` via patched `qca_cld3_adrastea.ko` + `seemoo-lab/owl`). Works with **no router** even when the phone is out of range of Wi-Fi.
+2. **Same-Wi-Fi Bridge** — Keeps stock Wi-Fi enabled and routes HTTP/HTTPS traffic through your Mac's dual-stack C proxy (`mac_wifi_bridge`).
+3. **USB Share → Mac** — Shares your phone's 5G or Wi-Fi to your Mac over USB (`rndis` / `ncm`).
+4. **USB Receive ← Mac** — Routes your Mac's internet to your phone over USB (`adb reverse tcp:8888 tcp:8888`).
+5. **Normal Wi-Fi** — Stops `owl`, clears proxy, restores USB to `mtp`, unloads the patched module from RAM, and restores untouched stock Wi-Fi.
+
+## Quick Setup
+
+### 1. macOS Proxy (One Command)
+```bash
+chmod +x setup_mac.sh
+./setup_mac.sh
+```
+Check your Mac's IP and `awdl0` IPv6 link-local address anytime:
+```bash
+wifi-bridge status
+wifi-bridge usb   # sets up adb reverse for USB Receive mode
+```
+
+### 2. Android Device (Rooted)
+1. Download the build artifacts from **GitHub Actions**:
+   - `MacLinkHotspot-apk` (`app-debug.apk`)
+   - `owl-android-arm64` (`owl`)
+   - `breeze-qca_cld3_adrastea` (`qca_cld3_adrastea.ko` — built for `breeze` / `5.10.209-gki` modversions)
+2. Push `owl` and `qca_cld3_adrastea.ko` to `/data/local/tmp/` and install `app-debug.apk`.
+3. Grant **Superuser** access to **MacLink Hotspot** in your root manager (KernelSU / Magisk / APatch).
+4. Enter your Mac's Wi-Fi IP and/or `awdl0` IPv6 address (shown by `wifi-bridge status`).
+5. For **Direct AWDL Hotspot**, set macOS **AirDrop → Everyone for 10 Minutes**.
 
 ## Safety
-Nothing on `/vendor` or `/vendor_dlkm` is ever modified. A reboot or tapping **Stock Wi-Fi** always restores the original stock driver.
+The patched `.ko` module is loaded **in RAM only** with a `tmpfs` firmware overlay — `/vendor` and `/vendor_dlkm` are never modified. Rebooting or tapping **Normal Wi-Fi** always restores the original stock driver.
+
+## License & Credits
+- AWDL user-space daemon: [`seemoo-lab/owl`](https://github.com/seemoo-lab/owl)
+- `qcacld-3.0` TX injection patch reference: [`kimocoder/qualcomm_android_monitor_mode`](https://github.com/kimocoder/qualcomm_android_monitor_mode) & [`tapas-wlan-inject`](https://github.com/KostyagithuJssjsj/tapas-wlan-inject)

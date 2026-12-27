@@ -69,12 +69,9 @@ private fun MacLinkScreen() {
 
     var status by remember { mutableStateOf(BridgeStatus()) }
     var busy by remember { mutableStateOf(false) }
-    var macIp by remember { mutableStateOf(prefs.getString("mac_ip", "10.10.10.24") ?: "10.10.10.24") }
+    var macIp by remember { mutableStateOf(prefs.getString("mac_ip", "") ?: "") }
     var macAwdlV6 by remember {
-        mutableStateOf(
-            prefs.getString("mac_awdl_v6", "fe80::fc6a:beff:fe54:e686")
-                ?: "fe80::fc6a:beff:fe54:e686"
-        )
+        mutableStateOf(prefs.getString("mac_awdl_v6", "") ?: "")
     }
     var port by remember { mutableStateOf(prefs.getString("port", "8888") ?: "8888") }
     var channel by remember { mutableStateOf(prefs.getString("channel", "149") ?: "149") }
@@ -358,6 +355,7 @@ private fun MacLinkScreen() {
                         value = macIp,
                         onValueChange = { macIp = it },
                         label = { Text("Mac Wi-Fi IP") },
+                        placeholder = { Text("e.g. 192.168.1.50") },
                         singleLine = true,
                         modifier = Modifier.weight(2f),
                     )
@@ -374,6 +372,7 @@ private fun MacLinkScreen() {
                     value = macAwdlV6,
                     onValueChange = { macAwdlV6 = it },
                     label = { Text("Mac awdl0 IPv6") },
+                    placeholder = { Text("fe80::... (ifconfig awdl0)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -475,7 +474,7 @@ private fun MacLinkScreen() {
 
         // Footer branding
         Text(
-            "MacLink Hotspot v1.1.0 • Satyam Kumar (@Satyamjha108)",
+            "MacLink Hotspot v1.2.0 • Satyam Kumar (@Satyamjha108)",
             fontSize = 11.sp,
             color = TextSecondary.copy(alpha = 0.7f),
             modifier = Modifier

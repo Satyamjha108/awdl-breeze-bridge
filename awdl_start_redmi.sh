@@ -4,9 +4,9 @@
 set -e
 
 CH="${1:-149}"
+MAC_AWDL_LL="${2:-}"
 MOD="/data/local/tmp/qca_cld3_adrastea.ko"
 OWL="/data/local/tmp/owl"
-MAC_AWDL_LL="fe80::fc6a:beff:fe54:e686"
 
 svc wifi disable
 sleep 2
@@ -36,7 +36,9 @@ killall owl 2>/dev/null || true
 sleep 3
 
 ip -6 route replace fe80::/64 dev awdl0 table main 2>/dev/null || true
-ip -6 rule add to "${MAC_AWDL_LL}/128" lookup main pref 50 2>/dev/null || true
+if [ -n "$MAC_AWDL_LL" ]; then
+  ip -6 rule add to "${MAC_AWDL_LL}/128" lookup main pref 50 2>/dev/null || true
+fi
 
 echo "READY: awdl0 up on channel $CH"
 ip -6 addr show dev awdl0 | grep inet6
