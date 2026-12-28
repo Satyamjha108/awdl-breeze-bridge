@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://satyamkumar.me/awdl-breeze-bridge/sitemap.xml
