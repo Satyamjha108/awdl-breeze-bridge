@@ -92,58 +92,58 @@ function initScrollRail() {
 function buildTopologySvg() {
   const svg = svgEl("svg", {
     class: "topo-svg",
-    viewBox: "0 0 920 260",
+    viewBox: "0 0 980 260",
     role: "img",
     "aria-label": "Signal topology diagram for active MacLink Hotspot mode",
   });
 
   // Outer architectural blueprint frame + registration hairlines
-  svg.appendChild(svgEl("rect", { class: "topo-frame-line", x: 1, y: 1, width: 918, height: 258 }));
-  svg.appendChild(svgEl("line", { class: "topo-frame-line", x1: 306, y1: 1, x2: 306, y2: 259 }));
-  svg.appendChild(svgEl("line", { class: "topo-frame-line", x1: 614, y1: 1, x2: 614, y2: 259 }));
-  svg.appendChild(svgEl("line", { class: "topo-frame-line", x1: 1, y1: 42, x2: 919, y2: 42 }));
+  svg.appendChild(svgEl("rect", { class: "topo-frame-line", x: 1, y: 1, width: 978, height: 258 }));
+  svg.appendChild(svgEl("line", { class: "topo-frame-line", x1: 312, y1: 1, x2: 312, y2: 42 }));
+  svg.appendChild(svgEl("line", { class: "topo-frame-line", x1: 668, y1: 1, x2: 668, y2: 42 }));
+  svg.appendChild(svgEl("line", { class: "topo-frame-line", x1: 1, y1: 42, x2: 979, y2: 42 }));
 
   // Column index headers
   svg.appendChild(svgEl("text", { class: "topo-kicker", x: 24, y: 26 }, "01 / Endpoint A (Android)"));
-  svg.appendChild(svgEl("text", { class: "topo-kicker", x: 330, y: 26 }, "02 / Link & Transport Layer"));
-  svg.appendChild(svgEl("text", { class: "topo-kicker", x: 638, y: 26 }, "03 / Endpoint B (macOS)"));
+  svg.appendChild(svgEl("text", { class: "topo-kicker", x: 336, y: 26 }, "02 / Link & Transport Layer"));
+  svg.appendChild(svgEl("text", { class: "topo-kicker", x: 692, y: 26 }, "03 / Endpoint B (macOS)"));
 
-  // Left node box
-  const leftBox = svgEl("rect", { class: "topo-box topo-box-active", x: 36, y: 86, width: 224, height: 108 });
-  const leftKicker = svgEl("text", { class: "topo-kicker", x: 54, y: 116 });
-  const leftHeading = svgEl("text", { class: "topo-heading", x: 54, y: 144 });
-  const leftSub = svgEl("text", { class: "topo-sub", x: 54, y: 170 });
+  // Left node box (24..244)
+  const leftBox = svgEl("rect", { class: "topo-box topo-box-active", x: 24, y: 86, width: 220, height: 108 });
+  const leftKicker = svgEl("text", { class: "topo-kicker", x: 42, y: 116 });
+  const leftHeading = svgEl("text", { class: "topo-heading", x: 42, y: 144 });
+  const leftSub = svgEl("text", { class: "topo-sub", x: 42, y: 170 });
 
-  // Middle node box
-  const midBox = svgEl("rect", { class: "topo-box topo-box-active", x: 348, y: 86, width: 224, height: 108 });
-  const midKicker = svgEl("text", { class: "topo-kicker", x: 366, y: 116 });
-  const midHeading = svgEl("text", { class: "topo-heading", x: 366, y: 144 });
-  const midSub = svgEl("text", { class: "topo-sub", x: 366, y: 170 });
+  // Middle node box (380..600)
+  const midBox = svgEl("rect", { class: "topo-box topo-box-active", x: 380, y: 86, width: 220, height: 108 });
+  const midKicker = svgEl("text", { class: "topo-kicker", x: 398, y: 116 });
+  const midHeading = svgEl("text", { class: "topo-heading", x: 398, y: 144 });
+  const midSub = svgEl("text", { class: "topo-sub", x: 398, y: 170 });
 
-  // Right node box
-  const rightBox = svgEl("rect", { class: "topo-box topo-box-active", x: 660, y: 86, width: 224, height: 108 });
-  const rightKicker = svgEl("text", { class: "topo-kicker", x: 678, y: 116 });
-  const rightHeading = svgEl("text", { class: "topo-heading", x: 678, y: 144 });
-  const rightSub = svgEl("text", { class: "topo-sub", x: 678, y: 170 });
+  // Right node box (736..956)
+  const rightBox = svgEl("rect", { class: "topo-box topo-box-active", x: 736, y: 86, width: 220, height: 108 });
+  const rightKicker = svgEl("text", { class: "topo-kicker", x: 754, y: 116 });
+  const rightHeading = svgEl("text", { class: "topo-heading", x: 754, y: 144 });
+  const rightSub = svgEl("text", { class: "topo-sub", x: 754, y: 170 });
 
-  // Single-stroke wires
-  const wireLeftBase = svgEl("line", { class: "topo-wire", x1: 260, y1: 140, x2: 348, y2: 140 });
-  const wireLeftFlow = svgEl("line", { class: "topo-wire-active is-forward", x1: 260, y1: 140, x2: 348, y2: 140 });
-  const wireRightBase = svgEl("line", { class: "topo-wire", x1: 572, y1: 140, x2: 660, y2: 140 });
-  const wireRightFlow = svgEl("line", { class: "topo-wire-active is-forward", x1: 572, y1: 140, x2: 660, y2: 140 });
+  // Single-stroke wires with generous 136px gaps for link labels
+  const wireLeftBase = svgEl("line", { class: "topo-wire", x1: 244, y1: 140, x2: 380, y2: 140 });
+  const wireLeftFlow = svgEl("line", { class: "topo-wire-active is-forward", x1: 244, y1: 140, x2: 380, y2: 140 });
+  const wireRightBase = svgEl("line", { class: "topo-wire", x1: 600, y1: 140, x2: 736, y2: 140 });
+  const wireRightFlow = svgEl("line", { class: "topo-wire-active is-forward", x1: 600, y1: 140, x2: 736, y2: 140 });
 
   // Sharp polygon arrowheads
-  const arrowLeft = svgEl("polygon", { points: "344,135 352,140 344,145", fill: "currentColor" });
-  const arrowRight = svgEl("polygon", { points: "656,135 664,140 656,145", fill: "currentColor" });
+  const arrowLeft = svgEl("polygon", { points: "372,135 380,140 372,145", fill: "currentColor" });
+  const arrowRight = svgEl("polygon", { points: "728,135 736,140 728,145", fill: "currentColor" });
 
-  // Wire labels
-  const wireLeftText = svgEl("text", { class: "topo-link-label", x: 304, y: 126, "text-anchor": "middle" });
-  const wireRightText = svgEl("text", { class: "topo-link-label", x: 616, y: 126, "text-anchor": "middle" });
+  // Centered wire labels (clear of boxes)
+  const wireLeftText = svgEl("text", { class: "topo-link-label", x: 312, y: 124, "text-anchor": "middle" });
+  const wireRightText = svgEl("text", { class: "topo-link-label", x: 668, y: 124, "text-anchor": "middle" });
 
   // Bottom status bar rule
-  const footerLine = svgEl("line", { class: "topo-frame-line", x1: 1, y1: 222, x2: 919, y2: 222 });
+  const footerLine = svgEl("line", { class: "topo-frame-line", x1: 1, y1: 222, x2: 979, y2: 222 });
   const statusTag = svgEl("text", { class: "topo-sub", x: 24, y: 245 });
-  const dirTag = svgEl("text", { class: "topo-kicker", x: 896, y: 245, "text-anchor": "end" });
+  const dirTag = svgEl("text", { class: "topo-kicker", x: 956, y: 245, "text-anchor": "end" });
 
   // Crisp square corner registration ticks on active boxes
   const nodes = [
@@ -184,24 +184,24 @@ function buildTopologySvg() {
     if (mode.direction === "forward") {
       wireLeftFlow.setAttribute("class", "topo-wire-active is-forward");
       wireRightFlow.setAttribute("class", "topo-wire-active is-forward");
-      arrowLeft.setAttribute("points", "344,135 352,140 344,145");
-      arrowRight.setAttribute("points", "656,135 664,140 656,145");
+      arrowLeft.setAttribute("points", "372,135 380,140 372,145");
+      arrowRight.setAttribute("points", "728,135 736,140 728,145");
       arrowLeft.setAttribute("fill", "var(--accent)");
       arrowRight.setAttribute("fill", "var(--accent)");
       dirTag.textContent = "Direction: Android -> macOS";
     } else if (mode.direction === "reverse") {
       wireLeftFlow.setAttribute("class", "topo-wire-active is-reverse");
       wireRightFlow.setAttribute("class", "topo-wire-active is-reverse");
-      arrowLeft.setAttribute("points", "264,135 256,140 264,145");
-      arrowRight.setAttribute("points", "576,135 568,140 576,145");
+      arrowLeft.setAttribute("points", "252,135 244,140 252,145");
+      arrowRight.setAttribute("points", "608,135 600,140 608,145");
       arrowLeft.setAttribute("fill", "var(--accent)");
       arrowRight.setAttribute("fill", "var(--accent)");
       dirTag.textContent = "Direction: macOS -> Android";
     } else {
       wireLeftFlow.setAttribute("class", "topo-wire-sage");
       wireRightFlow.setAttribute("class", "topo-wire-sage");
-      arrowLeft.setAttribute("points", "344,135 352,140 344,145");
-      arrowRight.setAttribute("points", "656,135 664,140 656,145");
+      arrowLeft.setAttribute("points", "372,135 380,140 372,145");
+      arrowRight.setAttribute("points", "728,135 736,140 728,145");
       arrowLeft.setAttribute("fill", "var(--sage)");
       arrowRight.setAttribute("fill", "var(--sage)");
       dirTag.textContent = "State: Stock Driver Restored";
