@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://satyamkumar.me/awdl-breeze-bridge/sitemap.xml
+Sitemap: https://satyamkumar.me/maclink-hotspot/sitemap.xml

@@ -11,17 +11,50 @@
     <title>MacLink Hotspot | Direct macOS to Android Internet Bridge</title>
     <meta
       name="description"
-      content="Five-mode internet bridge between Apple Silicon macOS (awdl0 / en0) and rooted Redmi 13 5G (breeze, KernelSU): 5 GHz AWDL, dual-stack C LAN proxy on [::]:8888, bidirectional USB tethering, and RAM-only tmpfs kernel loading."
+      content="MacLink Hotspot is a five-mode open-source internet bridge between Apple Silicon macOS (awdl0 / en0) and rooted Android (KernelSU): 5 GHz AWDL, dual-stack C LAN proxy, USB tethering, and RAM-only tmpfs kernel loading."
+    />
+    <meta
+      name="keywords"
+      content="maclink hotspot, awdl android macos, share internet mac to android without router, android macos wifi bridge, owl android kernelsu, qcacld-3.0 monitor mode"
     />
     <meta name="author" content="Satyam Kumar" />
-    <link rel="canonical" href="https://satyamkumar.me/awdl-breeze-bridge/" />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://satyamkumar.me/maclink-hotspot/" />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://satyamkumar.me/awdl-breeze-bridge/" />
+    <meta property="og:url" content="https://satyamkumar.me/maclink-hotspot/" />
     <meta property="og:title" content="MacLink Hotspot | Direct macOS to Android Internet Bridge" />
     <meta
       property="og:description"
       content="5 switching modes in one open-source Android app: Direct AWDL Hotspot (awdl0 to owl0), Same-Wi-Fi dual-stack C proxy, USB Share, USB Receive, and instant Normal Wi-Fi Restore."
     />
+    <meta property="og:image" content="https://satyamkumar.me/maclink-hotspot/assets/hero-maclink-hotspot.webp" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@Satyam_jhha" />
+    <meta name="twitter:creator" content="@Satyam_jhha" />
+    <meta name="twitter:title" content="MacLink Hotspot | Direct macOS to Android Internet Bridge" />
+    <meta
+      name="twitter:description"
+      content="Open-source 5-mode wireless and USB internet bridge between Apple Silicon macOS and rooted Android."
+    />
+    <meta name="twitter:image" content="https://satyamkumar.me/maclink-hotspot/assets/hero-maclink-hotspot.webp" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "MacLink Hotspot",
+        "applicationCategory": "NetworkingApplication",
+        "operatingSystem": "macOS 14+, Android 10+ (KernelSU)",
+        "url": "https://satyamkumar.me/maclink-hotspot/",
+        "downloadUrl": "https://github.com/Satyamjha108/maclink-hotspot/actions",
+        "softwareVersion": "1.3.0",
+        "author": {
+          "@type": "Person",
+          "name": "Satyam Kumar",
+          "url": "https://satyamkumar.me/"
+        },
+        "description": "Five-mode open-source wireless and USB internet bridge between Apple Silicon macOS (awdl0 / en0) and rooted Android with RAM-only kernel module loading."
+      }
+    </script>
     <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -57,7 +90,7 @@
         <div class="header-actions">
           <button type="button" id="theme-toggle" class="theme-btn">Paper</button>
           <a
-            href="https://github.com/Satyamjha108/awdl-breeze-bridge"
+            href="https://github.com/Satyamjha108/maclink-hotspot"
             target="_blank"
             rel="noopener noreferrer"
             class="btn btn-primary btn-sm hide-xs"
@@ -101,7 +134,7 @@
 
             <div class="hero-cta-row hero-stagger">
               <a
-                href="https://github.com/Satyamjha108/awdl-breeze-bridge/actions"
+                href="https://github.com/Satyamjha108/maclink-hotspot/actions"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="btn btn-primary"
@@ -388,8 +421,8 @@
                     <span class="code-label">Shell / macOS</span>
                     <button type="button" class="copy-btn" data-copy="cmd-step-1">Copy</button>
                   </div>
-                  <pre><code id="cmd-step-1">git clone https://github.com/Satyamjha108/awdl-breeze-bridge.git
-cd awdl-breeze-bridge
+                  <pre><code id="cmd-step-1">git clone https://github.com/Satyamjha108/maclink-hotspot.git
+cd maclink-hotspot
 chmod +x setup_mac.sh macos-menubar/build.sh
 ./setup_mac.sh
 ./macos-menubar/build.sh
@@ -409,7 +442,7 @@ open ~/Applications/"MacLink Menu.app"</code></pre>
                   Download <code>MacLinkHotspot-apk</code>, <code>owl-android-arm64</code>, and
                   <code>breeze-qca_cld3_adrastea</code> from
                   <a
-                    href="https://github.com/Satyamjha108/awdl-breeze-bridge/actions"
+                    href="https://github.com/Satyamjha108/maclink-hotspot/actions"
                     target="_blank"
                     rel="noopener noreferrer"
                   >GitHub Actions</a>,
@@ -564,11 +597,11 @@ sudo wifi-bridge-wg start         # or: stop | status | start direct</code></pre
                 </li>
                 <li>
                   <a
-                    href="https://github.com/Satyamjha108/awdl-breeze-bridge"
+                    href="https://github.com/Satyamjha108/maclink-hotspot"
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Satyamjha108/awdl-breeze-bridge
+                    Satyamjha108/maclink-hotspot
                   </a>
                   <p>
                     MacLink Hotspot source repository, GitHub Actions build workflows, Android app,
@@ -589,14 +622,14 @@ sudo wifi-bridge-wg start         # or: stop | status | start direct</code></pre
           <li><a href="https://satyamkumar.me/">Portfolio</a></li>
           <li>
             <a
-              href="https://github.com/Satyamjha108/awdl-breeze-bridge"
+              href="https://github.com/Satyamjha108/maclink-hotspot"
               target="_blank"
               rel="noopener noreferrer"
             >Source</a>
           </li>
           <li>
             <a
-              href="https://github.com/Satyamjha108/awdl-breeze-bridge/actions"
+              href="https://github.com/Satyamjha108/maclink-hotspot/actions"
               target="_blank"
               rel="noopener noreferrer"
             >Artifacts</a>

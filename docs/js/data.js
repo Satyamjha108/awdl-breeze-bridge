@@ -1,5 +1,5 @@
 /**
- * Structured technical data for MacLink Hotspot (awdl-breeze-bridge).
+ * Structured technical data for MacLink Hotspot (maclink-hotspot).
  * All specifications reflect the repository scripts, workflows, and docs.
  */
 
