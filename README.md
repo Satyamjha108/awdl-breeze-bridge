@@ -68,6 +68,14 @@ Captured on **Apple Silicon MacBook Air** (`en0` / `awdl0`) and **Redmi 13 5G (`
 
 ### 1. macOS Proxy &amp; One-Click Menu Bar Toggle
 
+**Recommended (Homebrew):**
+```bash
+brew install satyamjha108/tap/maclink-hotspot
+wifi-bridge status
+wifi-bridge run 8888
+```
+
+**Or from source (includes LaunchAgent + Menu Bar app):**
 ```bash
 git clone https://github.com/Satyamjha108/maclink-hotspot.git
 cd maclink-hotspot
