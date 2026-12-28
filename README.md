@@ -12,6 +12,7 @@ Routerless 5 GHz AWDL peer-to-peer link, dual-stack C LAN proxy, bidirectional U
 
 <p>
   <a href="https://satyamkumar.me/maclink-hotspot/"><img src="https://img.shields.io/badge/Website-satyamkumar.me%2Fmaclink--hotspot-c29547?style=for-the-badge&labelColor=11110e" alt="Website" /></a>
+  <a href="https://github.com/Satyamjha108/maclink-hotspot/releases/latest"><img src="https://img.shields.io/github/v/release/Satyamjha108/maclink-hotspot?style=for-the-badge&color=7f8f7d&labelColor=11110e&label=Release" alt="Latest Release" /></a>
   <a href="https://github.com/Satyamjha108/maclink-hotspot/actions"><img src="https://img.shields.io/github/actions/workflow/status/Satyamjha108/maclink-hotspot/build-app.yml?style=for-the-badge&label=CI%20Build&color=7f8f7d&labelColor=11110e" alt="CI Status" /></a>
   <img src="https://img.shields.io/badge/Modes-5%20Switchable-c29547?style=for-the-badge&labelColor=11110e" alt="5 Modes" />
   <img src="https://img.shields.io/badge/Safety-RAM%20Only%20tmpfs-7f8f7d?style=for-the-badge&labelColor=11110e" alt="RAM Only Safety" />
@@ -24,7 +25,7 @@ Routerless 5 GHz AWDL peer-to-peer link, dual-stack C LAN proxy, bidirectional U
   <img src="https://img.shields.io/badge/Vendor%20Diff-0%20Bytes-181713?style=flat-square" alt="0 Bytes Modified" />
 </p>
 
-**[Live Interactive Site](https://satyamkumar.me/maclink-hotspot/)** · **[Download Build Artifacts](https://github.com/Satyamjha108/maclink-hotspot/actions)** · **[Portfolio](https://satyamkumar.me/)** · **[Privacy Policy](https://satyamkumar.me/maclink-hotspot/privacy.html)**
+**[Live Interactive Site](https://satyamkumar.me/maclink-hotspot/)** · **[Download v1.3.0 Release](https://github.com/Satyamjha108/maclink-hotspot/releases/latest)** · **[GitHub Actions](https://github.com/Satyamjha108/maclink-hotspot/actions)** · **[Portfolio](https://satyamkumar.me/)** · **[Privacy Policy](https://satyamkumar.me/maclink-hotspot/privacy.html)**
 
 </div>
 
@@ -91,7 +92,7 @@ wifi-bridge usb             # adb reverse for USB Receive mode
 
 ### 2. Android Device (Rooted)
 
-Download build artifacts from **[GitHub Actions](https://github.com/Satyamjha108/maclink-hotspot/actions)**:
+Download verified binaries with `SHA256SUMS.txt` from **[Release v1.3.0](https://github.com/Satyamjha108/maclink-hotspot/releases/latest)** (or latest nightly builds from [GitHub Actions](https://github.com/Satyamjha108/maclink-hotspot/actions)):
 
 | Artifact | File | Purpose |
 | --- | --- | --- |
