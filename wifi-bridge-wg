@@ -34,7 +34,9 @@ case "${1:-status}" in
     PHONE_PUB="$(cat "$WG_DIR/phone.pub")"
 
     pkill -f "awdl_udp_relay 51820" 2>/dev/null || true
-    wg-quick down "$CONF" 2>/dev/null || true
+    if pgrep -x wireguard-go >/dev/null 2>&1; then
+      wg-quick down "$CONF" 2>/dev/null || true
+    fi
 
     # Detect actual default egress interface (e.g. utun5 when Cloudflare WARP is on, or en0 directly)
     EGRESS_IF="$(detect_egress || true)"
@@ -126,7 +128,9 @@ EOF
     ;;
   stop)
     pkill -f "awdl_udp_relay 51820" 2>/dev/null || true
-    wg-quick down "$CONF" 2>/dev/null || true
+    if pgrep -x wireguard-go >/dev/null 2>&1; then
+      wg-quick down "$CONF" 2>/dev/null || true
+    fi
     pfctl -f /etc/pf.conf 2>/dev/null || true
     sysctl -w net.inet.ip.forwarding=0 >/dev/null
     echo "[+] WireGuard tunnel and NAT stopped."
