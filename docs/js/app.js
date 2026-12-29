@@ -4,7 +4,6 @@
  * All DOM and SVG updates use safe node creation and textContent APIs.
  */
 import { MODES } from "./data.js";
-import { initHeroScene } from "./scene3d.js";
 
 const THEME_KEY = "maclink-theme-v1";
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -471,10 +470,31 @@ function initRevealMotion() {
 
 initTheme();
 initScrollRail();
-initHeroScene(
-  document.getElementById("hero-canvas"),
-  document.getElementById("scene-toggle")
-);
+const heroCanvas = document.getElementById("hero-canvas");
+const sceneToggle = document.getElementById("scene-toggle");
+if (heroCanvas) {
+  const can3D =
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches &&
+    !window.matchMedia("(max-width: 900px)").matches &&
+    !(navigator.connection && navigator.connection.saveData) &&
+    !(typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 4);
+  if (can3D) {
+    const load = () =>
+      import("./scene3d.js")
+        .then((mod) => mod.initHeroScene(heroCanvas, sceneToggle))
+        .catch(() => {
+          if (sceneToggle) sceneToggle.hidden = true;
+          heroCanvas.parentElement?.classList.add("is-lite-hero");
+        });
+    if ("requestIdleCallback" in window) window.requestIdleCallback(load, { timeout: 1400 });
+    else window.setTimeout(load, 200);
+  } else {
+    heroCanvas.hidden = true;
+    if (sceneToggle) sceneToggle.hidden = true;
+    heroCanvas.parentElement?.classList.add("is-lite-hero");
+  }
+}
 const selectMode = initTopology();
 initModeDoors(selectMode);
 initCopyButtons();
