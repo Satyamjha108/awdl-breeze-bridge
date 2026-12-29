@@ -76,7 +76,8 @@ object BridgeController {
 
     suspend fun runRoot(command: String): Pair<Int, String> = withContext(Dispatchers.IO) {
         try {
-            val process = ProcessBuilder("su", "-c", command)
+            // Use KernelSU -M (--mount-master) so tmpfs mounts on /vendor/firmware are visible to ueventd
+            val process = ProcessBuilder("su", "-M", "-c", command)
                 .redirectErrorStream(true)
                 .start()
             val out = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
@@ -336,13 +337,13 @@ object BridgeController {
               exit 1
             fi
             chmod +x "$OWL_PATH"
-            if [ "$(cat /sys/module/adrastea/parameters/con_mode 2>/dev/null)" != "4" ] || ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms; then
+            if [ "$(cat /sys/module/adrastea/parameters/con_mode 2>/dev/null)" != "4" ] || ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms || ! ip link show wlan0 >/dev/null 2>&1 || ! grep -q "/vendor/firmware/wlan/qca_cld " /proc/1/mounts 2>/dev/null; then
               echo "[*] Disabling normal Wi-Fi..."
               svc wifi disable
               sleep 2
-              if ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms; then
-                echo "[*] Mounting RAM firmware overlay..."
-                if ! mount | grep -q "/vendor/firmware/wlan/qca_cld "; then
+              if ! grep -q "wma_mon_inject_raw_frame" /proc/kallsyms || ! ip link show wlan0 >/dev/null 2>&1 || ! grep -q "/vendor/firmware/wlan/qca_cld " /proc/1/mounts 2>/dev/null; then
+                echo "[*] Mounting RAM firmware overlay (global namespace)..."
+                if ! grep -q "/vendor/firmware/wlan/qca_cld " /proc/1/mounts 2>/dev/null; then
                   mount -t tmpfs -o mode=755 tmpfs /vendor/firmware/wlan/qca_cld
                   mkdir -p /vendor/firmware/wlan/qca_cld/adrastea
                   cp /vendor/etc/wifi/adrastea/WCNSS_qcom_cfg.ini /vendor/firmware/wlan/qca_cld/WCNSS_qcom_cfg.ini
@@ -363,6 +364,7 @@ object BridgeController {
             fi
             if ! pidof owl >/dev/null 2>&1; then
               echo "[*] Starting owl on channel $ch..."
+              : > /data/local/tmp/owl.log
               "$OWL_PATH" -i wlan0 -c "$ch" -N > /data/local/tmp/owl.log 2>&1 &
               sleep 3
             else

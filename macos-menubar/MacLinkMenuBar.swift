@@ -775,7 +775,7 @@ final class BridgeViewModel: ObservableObject {
             Self.stopWgQuiet(wgPath: wgPath)
             _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
             let cmd = "if [ -x /data/local/tmp/wg_stop_redmi.sh ]; then /data/local/tmp/wg_stop_redmi.sh >/dev/null 2>&1 || true; fi; killall owl 2>/dev/null || true; ip -6 rule del lookup main pref 50 2>/dev/null || true; ip rule del pref 100 2>/dev/null || true; ip route flush table 100 2>/dev/null || true; \(Self.clearPhoneProxyShell); svc data disable 2>/dev/null || true; sleep 1; svc data enable 2>/dev/null || true"
-            let res = Self.runProcess(adb, args: ["shell", "su", "-c", cmd], timeout: 18)
+            let res = Self.runProcess(adb, args: ["shell", "su", "-M", "-c", cmd], timeout: 18)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.busyMode = nil
@@ -848,7 +848,7 @@ final class BridgeViewModel: ObservableObject {
                 }
                 if phoneOk && Self.isValidIPv6(v6) && Self.isValidPubKey(pub) {
                     let phCmd = "/data/local/tmp/awdl_start_redmi.sh 149 \(v6) && /data/local/tmp/wg_start_redmi.sh auto \(pub) 1240"
-                    let phRes = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 25)
+                    let phRes = Self.runProcess(adb, args: ["shell", "su", "-M", "-c", phCmd], timeout: 25)
                     msg = phRes.code == 0
                         ? "[+] Mode 1 LIVE (Mac + Phone WG0)! IPv6 copied."
                         : "[ERR] Mac WG ON, phone failed: \(phRes.out.prefix(110))"
@@ -910,7 +910,7 @@ final class BridgeViewModel: ObservableObject {
                 if phoneOk {
                     _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
                     let phCmd = "if [ -x /data/local/tmp/awdl_stop_redmi.sh ]; then /data/local/tmp/awdl_stop_redmi.sh >/dev/null 2>&1 || true; fi; \(Self.clearPhoneProxyShell); svc wifi enable 2>/dev/null || true"
-                    _ = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 18)
+                    _ = Self.runProcess(adb, args: ["shell", "su", "-M", "-c", phCmd], timeout: 18)
                     msg = "[+] Restored Mac + Phone to Normal Wi-Fi (all proxy keys cleared)."
                 } else {
                     msg = "[+] Normal Wi-Fi active (Mac tunnels stopped)."
