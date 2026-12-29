@@ -1653,3 +1653,108 @@ pre {
     max-width: 280px;
   }
 }
+
+/* User Manual & Requirements Matrix (#manual) */
+.manual-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--rule-strong);
+  background-color: var(--bg-plane);
+  -webkit-overflow-scrolling: touch;
+}
+
+.manual-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.manual-table th,
+.manual-table td {
+  padding: 0.8rem 0.9rem;
+  text-align: left;
+  border-bottom: 1px solid var(--rule);
+  border-right: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+.manual-table th:last-child,
+.manual-table td:last-child {
+  border-right: 0;
+}
+
+.manual-table thead th {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  background-color: var(--bg-inset);
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.manual-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.manual-table .req-on {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.manual-note {
+  margin: 0.9rem 0 2rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.manual-checklist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+.manual-check-card {
+  border: 1px solid var(--rule-strong);
+  border-top: 2px solid var(--accent);
+  background-color: var(--bg-void);
+  padding: 1.25rem 1.35rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.manual-check-idx {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.manual-check-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  font-weight: 400;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.manual-check-card p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--ink-muted);
+}
+
+@media (max-width: 780px) {
+  .manual-checklist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

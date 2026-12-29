@@ -85,6 +85,7 @@
             <li><a href="#topology" class="hide-sm">Topology</a></li>
             <li><a href="#benchmarks" class="hide-sm">Proof</a></li>
             <li><a href="#setup" class="hide-sm">Setup</a></li>
+            <li><a href="#manual" class="hide-sm">Manual</a></li>
             <li><a href="#safety" class="hide-sm">Safety</a></li>
           </ul>
         </nav>
@@ -563,6 +564,139 @@ sudo wifi-bridge-wg start         # or: stop | status | start direct</code></pre
             <code>defconfig</code> and <code>symvers</code>. In Direct AWDL Hotspot mode, macOS
             AirDrop must be set to <em>Everyone for 10 Minutes</em>, and macOS automatically turns
             it off after 10 minutes.
+          </div>
+        </div>
+      </section>
+
+      <!-- SECTION 04.5: USER MANUAL & REQUIREMENTS MATRIX -->
+      <section id="manual" class="band reveal-band" aria-labelledby="manual-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">04.5 / User Manual</span>
+              <h2 id="manual-title" class="section-title">
+                Requirements <em>for every mode</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Exact Mac and Android radio requirements for all five modes, plus the four-step checklist
+              to fix Direct AWDL Hotspot (AirDrop mode) whenever it stops connecting.
+            </p>
+          </div>
+
+          <div class="table-wrap manual-table-wrap">
+            <table class="manual-table">
+              <thead>
+                <tr>
+                  <th>Mode</th>
+                  <th>Mac Wi-Fi</th>
+                  <th>Mac BT</th>
+                  <th>Mac AirDrop</th>
+                  <th>Mac Helper</th>
+                  <th>Phone Wi-Fi</th>
+                  <th>Phone BT</th>
+                  <th>USB</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>1. Direct AWDL Hotspot</strong></td>
+                  <td class="req-on">ON</td>
+                  <td class="req-on">ON</td>
+                  <td class="req-on">Everyone (10m)</td>
+                  <td><code>sudo wifi-bridge-wg start</code></td>
+                  <td>Auto-OFF (<code>owl</code>)</td>
+                  <td>ON (rec.)</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <td><strong>2. Same-Wi-Fi Bridge</strong></td>
+                  <td class="req-on">ON (same LAN)</td>
+                  <td>Optional</td>
+                  <td>Off OK</td>
+                  <td><code>wifi-bridge start</code></td>
+                  <td class="req-on">ON (same LAN)</td>
+                  <td>Optional</td>
+                  <td>No</td>
+                </tr>
+                <tr>
+                  <td><strong>3. USB Share to Mac</strong></td>
+                  <td>Optional</td>
+                  <td>Off OK</td>
+                  <td>Off OK</td>
+                  <td>None</td>
+                  <td>5G / Wi-Fi</td>
+                  <td>Off OK</td>
+                  <td class="req-on">Required</td>
+                </tr>
+                <tr>
+                  <td><strong>4. USB Receive from Mac</strong></td>
+                  <td class="req-on">ON</td>
+                  <td>Off OK</td>
+                  <td>Off OK</td>
+                  <td><code>wifi-bridge usb</code></td>
+                  <td>Off OK</td>
+                  <td>Off OK</td>
+                  <td class="req-on">Required</td>
+                </tr>
+                <tr>
+                  <td><strong>5. Normal Wi-Fi Restore</strong></td>
+                  <td>Any</td>
+                  <td>Any</td>
+                  <td>Any</td>
+                  <td>Optional</td>
+                  <td>Auto-ON</td>
+                  <td>Any</td>
+                  <td>No</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="manual-note">
+            All modes require <strong>KernelSU / Magisk / APatch root</strong> on Android. Location (GPS) is not required by the root <code>owl</code> daemon.
+          </p>
+
+          <div class="manual-checklist">
+            <article class="manual-check-card">
+              <span class="manual-check-idx">Fix 01</span>
+              <h3>Set AirDrop to Everyone (10 Min)</h3>
+              <p>
+                macOS resets AirDrop to <code>Off</code> automatically after 10 minutes.
+                Keep Mac <strong>Wi-Fi</strong> and <strong>Bluetooth ON</strong> and check with
+                <code>defaults read com.apple.sharingd DiscoverableMode</code> (must return <code>Everyone</code>).
+              </p>
+            </article>
+
+            <article class="manual-check-card">
+              <span class="manual-check-idx">Fix 02</span>
+              <h3>Start Mac WireGuard &amp; UDP Relay</h3>
+              <p>
+                Mode 1 requires <code>awdl_udp_relay</code>, <code>ip.forwarding=1</code>, and <code>wg0</code> (<code>10.66.66.1</code>) running on Mac.
+                Run <code>sudo wifi-bridge-wg start</code> or toggle from the menu bar app.
+                If another VPN (such as Cloudflare WARP / <code>utun5</code>) is active, disconnect it or run <code>sudo wifi-bridge-wg start direct</code>.
+              </p>
+            </article>
+
+            <article class="manual-check-card">
+              <span class="manual-check-idx">Fix 03</span>
+              <h3>Refresh Rotated Mac awdl0 IPv6</h3>
+              <p>
+                macOS rotates the <code>awdl0</code> link-local IPv6 address periodically.
+                Run <code>wifi-bridge status</code> on Mac and paste the fresh <strong>AWDL IPv6</strong> into
+                <strong>Bridge Settings -&gt; Mac awdl0 IPv6</strong> before tapping Direct AWDL Hotspot.
+              </p>
+            </article>
+
+            <article class="manual-check-card">
+              <span class="manual-check-idx">Fix 04</span>
+              <h3>Verify Phone Binaries in /data/local/tmp</h3>
+              <p>
+                Ensure <code>qca_cld3_adrastea.ko</code>, executable <code>owl</code>, executable <code>wg</code>,
+                and <code>wg_phone.key</code> exist in <code>/data/local/tmp/</code>.
+                If you only need HTTP proxy mode over AWDL, turn off <strong>Full-Tunnel WireGuard (wg0)</strong> and use <code>wifi-bridge start</code>.
+              </p>
+            </article>
           </div>
         </div>
       </section>
