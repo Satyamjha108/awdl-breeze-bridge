@@ -80,6 +80,7 @@
 
         <nav aria-label="Primary navigation">
           <ul class="nav-list">
+            <li><a href="#demo" class="hide-sm">Demo</a></li>
             <li><a href="#modes" class="hide-sm">Modes</a></li>
             <li><a href="#topology" class="hide-sm">Topology</a></li>
             <li><a href="#benchmarks" class="hide-sm">Proof</a></li>
@@ -170,6 +171,75 @@
         <div class="container hero-footer-strip">
           <span>Five portals ahead / Scroll to inspect routing and setup</span>
           <button type="button" id="scene-toggle" class="scene-toggle">Pause 3D</button>
+        </div>
+      </section>
+
+      <!-- SECTION 00: REAL APP DEMO & SCREENSHOTS -->
+      <section id="demo" class="band band-plane reveal-band" aria-labelledby="demo-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index">00 / Real App Interface</span>
+              <h2 id="demo-title" class="section-title">
+                See what you <em>actually get</em>
+              </h2>
+            </div>
+            <p class="section-lead">
+              Unedited Android screenshots running live on Redmi 13 5G (KernelSU). Five one-tap switching modes,
+              WireGuard full-tunnel toggle, AWDL channel picker, and live shell diagnostics.
+            </p>
+          </div>
+
+          <div class="app-demo-grid">
+            <figure class="phone-plate">
+              <div class="phone-plate-frame">
+                <img
+                  src="./assets/maclink-screen-modes.webp"
+                  alt="MacLink Hotspot Android app home screen showing ROOT OK badge, live status strip, and all 5 connection mode cards"
+                  width="720"
+                  height="1639"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <figcaption class="phone-plate-cap">
+                <div class="phone-plate-meta">
+                  <span>Screen 01 / Home &amp; Mode Switcher</span>
+                  <span>ROOT OK</span>
+                </div>
+                <h3>Five Connection Modes at a Tap</h3>
+                <p>
+                  Live telemetry badge shows active driver state (<code>con</code>, <code>owl</code>, <code>wg0</code>, <code>Stock drv</code>)
+                  above cards for Direct AWDL Hotspot (WG Full), Same-Wi-Fi LAN Proxy, USB Share to Mac, USB Receive from Mac, and Normal Wi-Fi Restore.
+                </p>
+              </figcaption>
+            </figure>
+
+            <figure class="phone-plate">
+              <div class="phone-plate-frame">
+                <img
+                  src="./assets/maclink-screen-settings.webp"
+                  alt="MacLink Hotspot bridge settings showing Mac Wi-Fi IP, Port 8888, awdl0 IPv6, Full-Tunnel WireGuard toggle, AWDL channel picker, and live status log"
+                  width="720"
+                  height="1639"
+                  loading="lazy"
+                  decoding="async"
+                />
+              </div>
+              <figcaption class="phone-plate-cap">
+                <div class="phone-plate-meta">
+                  <span>Screen 02 / Bridge Settings &amp; Live Log</span>
+                  <span>WG0 + CH 149</span>
+                </div>
+                <h3>WireGuard Tunnel, Channels &amp; Live Diagnostics</h3>
+                <p>
+                  Configure Mac Wi-Fi IP, proxy port (<code>8888</code>), rotated <code>awdl0</code> IPv6, MTU (<code>1240</code>),
+                  Full-Tunnel WireGuard toggle, and AWDL channel (<code>Ch 149</code> / <code>Ch 44</code> / <code>Ch 6</code>)
+                  with instant <strong>Ping Mac</strong>, <strong>Stock Wi-Fi</strong> restore, and live shell output.
+                </p>
+              </figcaption>
+            </figure>
+          </div>
         </div>
       </section>
 
