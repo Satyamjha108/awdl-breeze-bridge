@@ -269,8 +269,8 @@ struct ControlsPanel: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                 Picker("Egress NAT", selection: $vm.egressMode) {
-                    Text("Direct (en0)").tag("direct")
                     Text("Auto (WARP)").tag("auto")
+                    Text("Direct (en0)").tag("direct")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -597,7 +597,7 @@ final class BridgeViewModel: ObservableObject {
     @Published var wgPubKey = ""
     @Published var airDropMode = "Unknown"
     @Published var egressIface = ""
-    @Published var egressMode = "direct"
+    @Published var egressMode = "auto"
     @Published var lastMessage = ""
     @Published var copiedKey: String?
 
@@ -858,10 +858,13 @@ final class BridgeViewModel: ObservableObject {
 
             case .lan:
                 Self.stopWgQuiet(wgPath: wgPath)
-                let pRes = Self.runProcess(pScript, args: ["start"], timeout: 8)
-                guard pRes.code == 0 || Self.runShell("/usr/bin/pgrep -f 'mac_wifi_bridge' >/dev/null 2>&1").code == 0 else {
-                    msg = "[ERR] Failed to start wifi-bridge proxy."
-                    break
+                let alreadyUp = Self.runShell("/usr/bin/pgrep -f 'mac_wifi_bridge' >/dev/null 2>&1").code == 0
+                if !alreadyUp {
+                    let pRes = Self.runProcess(pScript, args: ["start"], timeout: 15)
+                    guard pRes.code == 0 || Self.runShell("/usr/bin/pgrep -f 'mac_wifi_bridge' >/dev/null 2>&1").code == 0 else {
+                        msg = "[ERR] Failed to start wifi-bridge proxy."
+                        break
+                    }
                 }
                 let ip = Self.runShell("/usr/sbin/ipconfig getifaddr en0 2>/dev/null || true").out
                 let targetIp = ip.isEmpty ? liveLan : ip
