@@ -666,6 +666,7 @@ final class BridgeViewModel: ObservableObject {
         return candidates.first { FileManager.default.isExecutableFile(atPath: $0) } ?? "/opt/homebrew/bin/adb"
     }
     private var timer: Timer?
+    private var lanModeRequested = false
 
     init() {
         refresh()
@@ -740,6 +741,8 @@ final class BridgeViewModel: ObservableObject {
                 } else if proxyUp && !lan.isEmpty && (pxy == "\(lan):8888" || (gph == lan && gpp == "8888")) {
                     detected = .lan
                 }
+            } else if proxyUp && self?.lanModeRequested == true {
+                detected = .lan
             }
 
             DispatchQueue.main.async {
@@ -767,6 +770,7 @@ final class BridgeViewModel: ObservableObject {
     func healPhoneMobileData() {
         guard !isBusy, adbConnected else { return }
         busyMode = .stock
+        lanModeRequested = false
         lastMessage = "Healing phone mobile data (clearing stuck proxy keys & recycling 5G)…"
         let adb = adbBin
         let wgPath = wgScript
@@ -805,6 +809,7 @@ final class BridgeViewModel: ObservableObject {
     func activateMode(_ mode: MacLinkMode) {
         if isBusy { return }
         let target: MacLinkMode = (mode == activeMode && mode != .stock) ? .stock : mode
+        lanModeRequested = (target == .lan)
         busyMode = target
         lastMessage = "Switching to \(target.title)…"
 
@@ -932,6 +937,7 @@ final class BridgeViewModel: ObservableObject {
     func installPasswordlessSudo() {
         guard !isBusy else { return }
         busyMode = .stock
+        lanModeRequested = false
         lastMessage = "Requesting admin approval once…"
         let user = NSUserName()
         let scriptPath = wgScript

@@ -286,7 +286,7 @@ object BridgeController {
             $wgTeardownSnippet
             killall owl 2>/dev/null || true
             ip -6 rule del lookup main pref 50 2>/dev/null || true
-            if [ "$(cat /sys/module/adrastea/parameters/con_mode 2>/dev/null)" = "4" ]; then
+            if [ "$(cat /sys/module/adrastea/parameters/con_mode 2>/dev/null || echo 0)" = "4" ] || grep -q wma_mon_inject_raw_frame /proc/kallsyms 2>/dev/null; then
               echo 0 > /sys/module/adrastea/parameters/con_mode 2>/dev/null || true
               sleep 1
               rmmod adrastea 2>/dev/null || true
@@ -296,6 +296,7 @@ object BridgeController {
               sleep 2
             fi
             svc wifi enable
+            sleep 1
             settings put global http_proxy "$cleanIp:$cleanPort"
             settings put global captive_portal_mode 0
             am broadcast -a android.intent.action.PROXY_CHANGE >/dev/null 2>&1 || true
