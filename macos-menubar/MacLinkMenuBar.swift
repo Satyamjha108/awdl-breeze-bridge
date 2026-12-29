@@ -269,8 +269,8 @@ struct ControlsPanel: View {
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                 Picker("Egress NAT", selection: $vm.egressMode) {
-                    Text("Auto").tag("auto")
                     Text("Direct (en0)").tag("direct")
+                    Text("Auto (WARP)").tag("auto")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
@@ -597,7 +597,7 @@ final class BridgeViewModel: ObservableObject {
     @Published var wgPubKey = ""
     @Published var airDropMode = "Unknown"
     @Published var egressIface = ""
-    @Published var egressMode = "auto"
+    @Published var egressMode = "direct"
     @Published var lastMessage = ""
     @Published var copiedKey: String?
 

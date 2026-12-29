@@ -362,13 +362,24 @@ object BridgeController {
               sleep 2
               ip link set wlan0 up
             fi
-            if ! pidof owl >/dev/null 2>&1; then
+            OWL_PID="__DOLLAR__(pidof owl 2>/dev/null || echo '')"
+            OWL_NEED_START=1
+            if [ -n "__DOLLAR__OWL_PID" ]; then
+              OWL_CMD="__DOLLAR__(tr '\0' ' ' < "/proc/__DOLLAR__OWL_PID/cmdline" 2>/dev/null || echo '')"
+              if echo "__DOLLAR__OWL_CMD" | grep -q " -c $ch "; then
+                OWL_NEED_START=0
+                echo "[*] Reusing running owl on channel $ch."
+              else
+                echo "[*] Restarting owl (switching channel to $ch)..."
+                killall owl 2>/dev/null || true
+                sleep 1
+              fi
+            fi
+            if [ "__DOLLAR__OWL_NEED_START" = "1" ]; then
               echo "[*] Starting owl on channel $ch..."
               : > /data/local/tmp/owl.log
               "$OWL_PATH" -i wlan0 -c "$ch" -N > /data/local/tmp/owl.log 2>&1 &
               sleep 3
-            else
-              echo "[*] Reusing running owl instance."
             fi
             # Auto-discover rotated Mac awdl0 IPv6 via EUI-64 from owl.log
             derive_v6_from_owl() {
