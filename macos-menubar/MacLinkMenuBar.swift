@@ -1,14 +1,48 @@
 import AppKit
 import SwiftUI
 
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.setActivationPolicy(.regular)
+        DispatchQueue.main.async {
+            NSApp.activate(ignoringOtherApps: true)
+            if let window = NSApp.windows.first(where: { $0.canBecomeMain }) {
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            for window in sender.windows where window.canBecomeMain {
+                window.makeKeyAndOrderFront(nil)
+            }
+        }
+        sender.activate(ignoringOtherApps: true)
+        return true
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return false
+    }
+}
+
 @main
-struct MacLinkMenuBarApp: App {
+struct MacLinkApp: App {
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @ObservedObject private var vm = BridgeViewModel.shared
 
     var body: some Scene {
+        WindowGroup("MacLink Hotspot") {
+            MacLinkRootView(vm: vm, compactPopover: false)
+                .frame(minWidth: 380, idealWidth: 396, maxWidth: 440, minHeight: 610, idealHeight: 670)
+        }
+        .windowResizability(.contentSize)
+        .defaultSize(width: 396, height: 670)
+
         MenuBarExtra {
-            MenuContentView(vm: vm)
-                .frame(width: 348)
+            MacLinkRootView(vm: vm, compactPopover: true)
+                .frame(width: 364)
         } label: {
             Image(systemName: vm.menuIconName)
                 .symbolRenderingMode(.hierarchical)
@@ -17,48 +51,56 @@ struct MacLinkMenuBarApp: App {
     }
 }
 
+enum MacLinkTab: String, CaseIterable, Identifiable {
+    case controls = "Controls"
+    case admin = "Admin / Dev"
+
+    var id: String { rawValue }
+}
+
 enum MacLinkMode: String, CaseIterable, Identifiable {
+    case stock = "stock"
     case awdl = "awdl"
     case lan = "lan"
     case usbShare = "usb_share"
     case usbReceive = "usb_receive"
-    case stock = "stock"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .stock: return "Normal Wi-Fi (Default)"
         case .awdl: return "1. Direct AWDL Hotspot"
         case .lan: return "2. Same-Wi-Fi Bridge"
         case .usbShare: return "3. USB Share -> Mac"
         case .usbReceive: return "4. USB Receive <- Mac"
-        case .stock: return "5. Normal Wi-Fi Restore"
         }
     }
 
     var subtitle: String {
         switch self {
+        case .stock: return "Clean stock Wi-Fi & untouched 5G data"
         case .awdl: return "5 GHz AirDrop + WireGuard + owl"
         case .lan: return "LAN Proxy :8888 (same Wi-Fi)"
         case .usbShare: return "Phone 5G/Wi-Fi -> Mac over USB"
         case .usbReceive: return "Mac internet -> Phone (adb reverse)"
-        case .stock: return "Stop bridge, clear proxy & restore"
         }
     }
 
     var icon: String {
         switch self {
+        case .stock: return "wifi"
         case .awdl: return "dot.radiowaves.left.and.right"
-        case .lan: return "wifi"
+        case .lan: return "network"
         case .usbShare: return "iphone.and.arrow.forward"
         case .usbReceive: return "laptopcomputer.and.arrow.down"
-        case .stock: return "arrow.counterclockwise.circle"
         }
     }
 }
 
-struct MenuContentView: View {
+struct MacLinkRootView: View {
     @ObservedObject var vm: BridgeViewModel
+    let compactPopover: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 11) {
@@ -66,24 +108,82 @@ struct MenuContentView: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("MacLink Hotspot")
-                        .font(.system(size: 14, weight: .semibold))
-                    Text("v2.0 • One-Click 5-Mode Native Control")
+                        .font(.system(size: compactPopover ? 14 : 16, weight: .bold))
+                    Text("v3.0 • Native 5-Mode Bridge")
                         .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Text(vm.activeBadgeText)
                     .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3.5)
                     .background(
-                        RoundedRectangle(cornerRadius: 4)
-                            .fill(vm.isAnyActive ? Color.green.opacity(0.18) : Color.secondary.opacity(0.14))
+                        RoundedRectangle(cornerRadius: 5)
+                            .fill(vm.badgeColor.opacity(0.18))
                     )
-                    .foregroundStyle(vm.isAnyActive ? Color.green : Color.secondary)
+                    .foregroundStyle(vm.badgeColor)
             }
 
-            // Live Readiness Strip (shows prerequisites BEFORE user clicks!)
+            // Segmented Tab Switcher
+            Picker("View", selection: $vm.selectedTab) {
+                ForEach(MacLinkTab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            if vm.selectedTab == .admin {
+                AdminDeveloperPanel(compactPopover: compactPopover)
+            } else {
+                ControlsPanel(vm: vm)
+            }
+
+            Divider()
+
+            HStack(spacing: 8) {
+                Button(action: { vm.refresh() }) {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .help("Refresh live state")
+
+                Text("Satyam Kumar (@Satyamjha108)")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+
+                Spacer()
+
+                if compactPopover {
+                    Button("Open Window") {
+                        NSApp.activate(ignoringOtherApps: true)
+                        if let win = NSApp.windows.first(where: { $0.canBecomeMain && $0.title == "MacLink Hotspot" }) {
+                            win.makeKeyAndOrderFront(nil)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 10.5))
+                }
+
+                Button("Quit") {
+                    NSApplication.shared.terminate(nil)
+                }
+                .buttonStyle(.borderless)
+                .font(.system(size: 11))
+            }
+        }
+        .padding(compactPopover ? 14 : 16)
+        .onAppear { vm.refresh() }
+    }
+}
+
+struct ControlsPanel: View {
+    @ObservedObject var vm: BridgeViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // Live Readiness Strip
             VStack(spacing: 5) {
                 HStack(spacing: 6) {
                     ReadinessPill(
@@ -101,10 +201,10 @@ struct MenuContentView: View {
                 }
                 HStack(spacing: 6) {
                     ReadinessPill(
-                        label: "Route",
-                        value: vm.egressIface.isEmpty ? "None" : (vm.egressIface.hasPrefix("utun") ? "\(vm.egressIface) (VPN)" : vm.egressIface),
-                        ok: !vm.egressIface.isEmpty && !vm.egressIface.hasPrefix("utun"),
-                        warn: vm.egressIface.hasPrefix("utun")
+                        label: "Phone Proxy",
+                        value: !vm.adbConnected ? "No Phone" : (vm.phoneProxyDirty ? "Stuck" : "Clean"),
+                        ok: vm.adbConnected && !vm.phoneProxyDirty,
+                        warn: vm.adbConnected && vm.phoneProxyDirty
                     )
                     ReadinessPill(
                         label: "Sudo",
@@ -115,10 +215,27 @@ struct MenuContentView: View {
                 }
             }
 
+            if vm.adbConnected && vm.phoneProxyDirty && vm.activeMode == .stock {
+                Button(action: { vm.healPhoneMobileData() }) {
+                    HStack {
+                        Image(systemName: "bandage.fill")
+                        Text("Heal Stuck Phone Mobile Data (\(vm.phoneProxySummary))")
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.orange)
+                .controlSize(.small)
+                .disabled(vm.isBusy)
+            }
+
             if !vm.isAirDropEveryone {
                 HStack(spacing: 6) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 11))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.orange)
                     Text("Mode 1 needs AirDrop = Everyone (10m)")
                         .font(.system(size: 10.5))
@@ -132,12 +249,12 @@ struct MenuContentView: View {
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.10)))
             }
 
-            // 5 One-Click Mode Switches
+            // 5 One-Click Mode Switches (Normal Wi-Fi first & default)
             VStack(spacing: 6) {
                 ForEach(MacLinkMode.allCases) { mode in
                     ModeSwitchRow(
                         mode: mode,
-                        isActive: vm.activeMode == mode && mode != .stock,
+                        isActive: vm.activeMode == mode,
                         isBusy: vm.busyMode == mode,
                         isDisabled: vm.isBusy || vm.isModeBlocked(mode),
                         blockReason: vm.blockReason(mode),
@@ -146,17 +263,35 @@ struct MenuContentView: View {
                 }
             }
 
-            // Egress NAT Picker for Mode 1
+            // Action Row: Heal Phone Data + Mode 1 Egress NAT
             HStack(spacing: 8) {
                 Text("Mode 1 NAT")
                     .font(.system(size: 10.5))
                     .foregroundStyle(.secondary)
                 Picker("Egress NAT", selection: $vm.egressMode) {
-                    Text("Auto (WARP/en0)").tag("auto")
+                    Text("Auto").tag("auto")
                     Text("Direct (en0)").tag("direct")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
+                .controlSize(.small)
+                .disabled(vm.isBusy)
+            }
+
+            HStack(spacing: 8) {
+                Button(action: { vm.healPhoneMobileData() }) {
+                    Label("Heal Phone Data", systemImage: "cross.case")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                }
+                .controlSize(.small)
+                .disabled(vm.isBusy || !vm.adbConnected)
+
+                Button(action: { vm.runQuickPing() }) {
+                    Label("Ping Test", systemImage: "speedometer")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(maxWidth: .infinity)
+                }
                 .controlSize(.small)
                 .disabled(vm.isBusy)
             }
@@ -205,31 +340,124 @@ struct MenuContentView: View {
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
             }
+        }
+    }
+}
 
-            Divider()
+struct AdminDeveloperPanel: View {
+    let compactPopover: Bool
 
-            HStack {
-                Button(action: { vm.refresh() }) {
-                    Image(systemName: "arrow.clockwise")
+    private var portraitImage: NSImage? {
+        if let url = Bundle.main.url(forResource: "satyam-portrait", withExtension: "jpg") {
+            return NSImage(contentsOf: url)
+        }
+        return nil
+    }
+
+    private func openURL(_ urlString: String) {
+        if let url = URL(string: urlString) {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            if let img = portraitImage {
+                Image(nsImage: img)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: compactPopover ? 92 : 108, height: compactPopover ? 92 : 108)
+                    .clipShape(Circle())
+                    .overlay(
+                        Circle().stroke(Color(red: 0.784, green: 0.427, blue: 0.231), lineWidth: 2)
+                    )
+            } else {
+                Image(systemName: "person.crop.circle.fill")
+                    .font(.system(size: 72))
+                    .foregroundStyle(.secondary)
+            }
+
+            VStack(spacing: 3) {
+                Text("Satyam Kumar")
+                    .font(.system(size: 18, weight: .bold))
+                Text("Developer & Maintainer • @Satyamjha108")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(Color(red: 0.784, green: 0.427, blue: 0.231))
+                Text("B.Tech AI & ML · Sandip University, Nashik")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+
+            Text("Building native macOS & Android utilities, local-first AI tools, and open-source networking systems.")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 6)
+
+            Button(action: { openURL("https://github.com/Satyamjha108") }) {
+                Label("Follow on GitHub", systemImage: "star.fill")
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Color(red: 0.784, green: 0.427, blue: 0.231))
+
+            VStack(spacing: 6) {
+                AdminLinkRow(icon: "globe", title: "Portfolio", value: "satyamkumar.me") {
+                    openURL("https://satyamkumar.me/")
                 }
-                .buttonStyle(.borderless)
-                .help("Refresh live state")
-
-                Text("@Satyamjha108")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-
-                Spacer()
-
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
+                AdminLinkRow(icon: "briefcase", title: "LinkedIn", value: "in/satyamkumarjhha") {
+                    openURL("https://linkedin.com/in/satyamkumarjhha")
                 }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11))
+                AdminLinkRow(icon: "at", title: "X (Twitter)", value: "@Satyam_jhha") {
+                    openURL("https://x.com/Satyam_jhha")
+                }
+                AdminLinkRow(icon: "envelope", title: "Email", value: "Satyamjha8424@gmail.com") {
+                    openURL("mailto:Satyamjha8424@gmail.com")
+                }
+                AdminLinkRow(icon: "chevron.left.forwardslash.chevron.right", title: "Source Repo", value: "maclink-hotspot") {
+                    openURL("https://github.com/Satyamjha108/maclink-hotspot")
+                }
+            }
+
+            if !compactPopover {
+                Spacer(minLength: 4)
             }
         }
-        .padding(14)
-        .onAppear { vm.refresh() }
+        .padding(.vertical, 8)
+    }
+}
+
+struct AdminLinkRow: View {
+    let icon: String
+    let title: String
+    let value: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color(red: 0.784, green: 0.427, blue: 0.231))
+                    .frame(width: 18)
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Text(value)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.10)))
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -252,11 +480,12 @@ struct ReadinessPill: View {
                 .font(.system(size: 9.5, design: .monospaced))
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .foregroundStyle(warn ? Color.orange : Color.primary)
         }
         .padding(.horizontal, 7)
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 5).fill(Color.secondary.opacity(0.10)))
+        .background(RoundedRectangle(cornerRadius: 5).fill(warn ? Color.orange.opacity(0.12) : Color.secondary.opacity(0.10)))
     }
 }
 
@@ -295,7 +524,7 @@ struct ModeSwitchRow: View {
                 }
                 Spacer()
                 if isActive {
-                    Text("ON")
+                    Text(mode == .stock ? "NORMAL" : "ON")
                         .font(.system(size: 9, weight: .bold, design: .monospaced))
                         .foregroundStyle(.green)
                         .padding(.horizontal, 6)
@@ -352,6 +581,7 @@ struct InfoRow: View {
 final class BridgeViewModel: ObservableObject {
     static let shared = BridgeViewModel()
 
+    @Published var selectedTab: MacLinkTab = .controls
     @Published var activeMode: MacLinkMode = .stock
     @Published var busyMode: MacLinkMode?
     @Published var isWgRunning = false
@@ -360,6 +590,8 @@ final class BridgeViewModel: ObservableObject {
     @Published var hasPasswordlessSudo = false
     @Published var adbConnected = false
     @Published var adbModel = ""
+    @Published var phoneProxyDirty = false
+    @Published var phoneProxySummary = ""
     @Published var awdlIpv6 = ""
     @Published var lanIp = ""
     @Published var wgPubKey = ""
@@ -370,16 +602,21 @@ final class BridgeViewModel: ObservableObject {
     @Published var copiedKey: String?
 
     var isBusy: Bool { busyMode != nil }
-    var isAnyActive: Bool { activeMode != .stock }
     var isAirDropEveryone: Bool {
         airDropMode.localizedCaseInsensitiveContains("Everyone")
+    }
+    var badgeColor: Color {
+        switch activeMode {
+        case .stock: return phoneProxyDirty ? .orange : .green
+        case .awdl, .lan, .usbShare, .usbReceive: return .green
+        }
     }
     var menuIconName: String {
         switch activeMode {
         case .awdl: return "wifi.circle.fill"
         case .lan: return "network"
         case .usbShare, .usbReceive: return "cable.connector"
-        case .stock: return "wifi.circle"
+        case .stock: return "wifi"
         }
     }
     var activeBadgeText: String {
@@ -388,7 +625,7 @@ final class BridgeViewModel: ObservableObject {
         case .lan: return "LAN ON"
         case .usbShare: return "USB OUT"
         case .usbReceive: return "USB IN"
-        case .stock: return "IDLE"
+        case .stock: return phoneProxyDirty ? "PROXY STUCK" : "NORMAL WI-FI"
         }
     }
 
@@ -414,7 +651,6 @@ final class BridgeViewModel: ObservableObject {
         }
     }
 
-    // Serial queue guarantees zero overlapping mode switches
     private let opsQueue = DispatchQueue(label: "me.satyamkumar.maclink.ops", qos: .userInitiated)
     private let home = FileManager.default.homeDirectoryForCurrentUser.path
     private var wgScript: String { "\(home)/.local/bin/wifi-bridge-wg" }
@@ -433,7 +669,7 @@ final class BridgeViewModel: ObservableObject {
 
     init() {
         refresh()
-        timer = Timer.scheduledTimer(withTimeInterval: 4.0, repeats: true) { [weak self] _ in
+        timer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             guard let self = self, !self.isBusy else { return }
             self.refresh()
         }
@@ -442,6 +678,13 @@ final class BridgeViewModel: ObservableObject {
     deinit {
         timer?.invalidate()
     }
+
+    private static func isDirtySetting(_ value: String) -> Bool {
+        let v = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !v.isEmpty && v != "null" && v != ":0" && v != "0"
+    }
+
+    private static let clearPhoneProxyShell = "settings put global http_proxy :0 2>/dev/null || true; settings delete global http_proxy 2>/dev/null || true; settings delete global global_http_proxy_host 2>/dev/null || true; settings delete global global_http_proxy_port 2>/dev/null || true; settings delete global global_http_proxy_exclusion_list 2>/dev/null || true; settings delete global global_proxy_pac_url 2>/dev/null || true; settings put global captive_portal_mode 1 2>/dev/null || true; am broadcast -a android.intent.action.PROXY_CHANGE >/dev/null 2>&1 || true"
 
     func refresh() {
         let wgPath = wgScript
@@ -461,7 +704,6 @@ final class BridgeViewModel: ObservableObject {
             let sudoOk = FileManager.default.fileExists(atPath: sPath)
                 || Self.runProcess("/usr/bin/sudo", args: ["-n", "-l", wgPath], timeout: 3).code == 0
 
-            // Detect attached Android phone via absolute ADB path
             let adbRes = Self.runProcess(adb, args: ["devices", "-l"], timeout: 4)
             let deviceLine = adbRes.out.components(separatedBy: "\n").first { $0.contains("\tdevice") || $0.contains(" device ") }
             let connected = deviceLine != nil
@@ -470,22 +712,34 @@ final class BridgeViewModel: ObservableObject {
                 model = String(line[r.upperBound...]).components(separatedBy: " ").first ?? ""
             }
 
+            // Default ALWAYS to .stock (Normal Wi-Fi) — never fake LAN ON just because LaunchAgent is alive
             var detected: MacLinkMode = .stock
+            var pDirty = false
+            var pSummary = ""
+
             if relayUp {
                 detected = .awdl
             } else if connected {
                 let rev = Self.runProcess(adb, args: ["reverse", "--list"], timeout: 3).out
                 let usbCfg = Self.runProcess(adb, args: ["shell", "getprop", "sys.usb.config"], timeout: 3).out
                 let pxy = Self.runProcess(adb, args: ["shell", "settings", "get", "global", "http_proxy"], timeout: 3).out
+                let gph = Self.runProcess(adb, args: ["shell", "settings", "get", "global", "global_http_proxy_host"], timeout: 3).out
+                let gpp = Self.runProcess(adb, args: ["shell", "settings", "get", "global", "global_http_proxy_port"], timeout: 3).out
+
+                pDirty = Self.isDirtySetting(pxy) || Self.isDirtySetting(gph) || Self.isDirtySetting(gpp)
+                if Self.isDirtySetting(gph) {
+                    pSummary = Self.isDirtySetting(gpp) ? "\(gph):\(gpp)" : gph
+                } else if Self.isDirtySetting(pxy) {
+                    pSummary = pxy
+                }
+
                 if usbCfg.contains("rndis") || usbCfg.contains("ncm") {
                     detected = .usbShare
                 } else if rev.contains("tcp:8888") && pxy.hasPrefix("127.0.0.1:") {
                     detected = .usbReceive
-                } else if proxyUp && !pxy.isEmpty && pxy != "null" && pxy != ":0" {
+                } else if proxyUp && !lan.isEmpty && (pxy == "\(lan):8888" || (gph == lan && gpp == "8888")) {
                     detected = .lan
                 }
-            } else if proxyUp {
-                detected = .lan
             }
 
             DispatchQueue.main.async {
@@ -501,6 +755,8 @@ final class BridgeViewModel: ObservableObject {
                 self.hasPasswordlessSudo = sudoOk
                 self.adbConnected = connected
                 self.adbModel = model
+                self.phoneProxyDirty = pDirty
+                self.phoneProxySummary = pSummary
                 if !self.isBusy {
                     self.activeMode = detected
                 }
@@ -508,9 +764,46 @@ final class BridgeViewModel: ObservableObject {
         }
     }
 
+    func healPhoneMobileData() {
+        guard !isBusy, adbConnected else { return }
+        busyMode = .stock
+        lastMessage = "Healing phone mobile data (clearing stuck proxy keys & recycling 5G)…"
+        let adb = adbBin
+        let wgPath = wgScript
+
+        opsQueue.async { [weak self] in
+            Self.stopWgQuiet(wgPath: wgPath)
+            _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
+            let cmd = "if [ -x /data/local/tmp/wg_stop_redmi.sh ]; then /data/local/tmp/wg_stop_redmi.sh >/dev/null 2>&1 || true; fi; killall owl 2>/dev/null || true; ip -6 rule del lookup main pref 50 2>/dev/null || true; ip rule del pref 100 2>/dev/null || true; ip route flush table 100 2>/dev/null || true; \(Self.clearPhoneProxyShell); svc data disable 2>/dev/null || true; sleep 1; svc data enable 2>/dev/null || true"
+            let res = Self.runProcess(adb, args: ["shell", "su", "-c", cmd], timeout: 18)
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.busyMode = nil
+                self.lastMessage = res.code == 0
+                    ? "[+] Phone healed! All proxy keys & stale routes cleared, mobile data recycled."
+                    : "[ERR] Heal failed: \(res.out.prefix(120))"
+                self.refresh()
+            }
+        }
+    }
+
+    func runQuickPing() {
+        guard !isBusy else { return }
+        busyMode = activeMode
+        lastMessage = "Pinging 1.1.1.1…"
+        opsQueue.async { [weak self] in
+            let res = Self.runProcess("/sbin/ping", args: ["-c", "2", "-W", "1500", "1.1.1.1"], timeout: 6)
+            let summary = res.out.components(separatedBy: "\n").last ?? res.out
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.busyMode = nil
+                self.lastMessage = res.code == 0 ? "[+] Mac OK: \(summary)" : "[ERR] Ping failed: \(summary.prefix(120))"
+            }
+        }
+    }
+
     func activateMode(_ mode: MacLinkMode) {
         if isBusy { return }
-        // Tapping the already-active mode toggles safely back to Stock Wi-Fi!
         let target: MacLinkMode = (mode == activeMode && mode != .stock) ? .stock : mode
         busyMode = target
         lastMessage = "Switching to \(target.title)…"
@@ -534,11 +827,9 @@ final class BridgeViewModel: ObservableObject {
                     msg = "[ERR] Set Mac AirDrop to Everyone (10m) first, then retry Mode 1."
                     break
                 }
-                // Tear down conflicting adb reverse
                 if phoneOk {
                     _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
                 }
-                // Use exact scoped sudoers arguments so passwordless sudo matches!
                 var wgRes = Self.runProcess("/usr/bin/sudo", args: ["-n", wgPath, "start", natMode], timeout: 22)
                 if wgRes.code != 0 {
                     wgRes = Self.runAdminShell("\"\(wgPath)\" start \(natMode)")
@@ -547,7 +838,6 @@ final class BridgeViewModel: ObservableObject {
                     msg = "[ERR] Mac WG failed: \(wgRes.out.prefix(120))"
                     break
                 }
-                // Re-read fresh rotated awdl0 IPv6 after WG start
                 let freshAwdl = Self.runShell("/sbin/ifconfig awdl0 2>/dev/null | /usr/bin/awk '/inet6 fe80/{print $2; exit}' | /usr/bin/cut -d% -f1").out
                 let v6 = freshAwdl.isEmpty ? liveAwdl : freshAwdl
                 if !v6.isEmpty && Self.isValidIPv6(v6) {
@@ -559,11 +849,9 @@ final class BridgeViewModel: ObservableObject {
                 if phoneOk && Self.isValidIPv6(v6) && Self.isValidPubKey(pub) {
                     let phCmd = "/data/local/tmp/awdl_start_redmi.sh 149 \(v6) && /data/local/tmp/wg_start_redmi.sh auto \(pub) 1240"
                     let phRes = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 25)
-                    if phRes.code == 0 {
-                        msg = "[+] Mode 1 LIVE (Mac + Phone WG0)! IPv6 copied."
-                    } else {
-                        msg = "[ERR] Mac WG ON, phone failed: \(phRes.out.prefix(110))"
-                    }
+                    msg = phRes.code == 0
+                        ? "[+] Mode 1 LIVE (Mac + Phone WG0)! IPv6 copied."
+                        : "[ERR] Mac WG ON, phone failed: \(phRes.out.prefix(110))"
                 } else {
                     msg = "[+] Mac WG active (\(natMode)). Live AWDL IPv6 copied!"
                 }
@@ -594,7 +882,7 @@ final class BridgeViewModel: ObservableObject {
                 }
                 Self.stopWgQuiet(wgPath: wgPath)
                 _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
-                let phCmd = "settings delete global http_proxy 2>/dev/null || true; settings put global http_proxy :0 2>/dev/null || true; svc usb setFunctions rndis 2>&1 || svc usb setFunctions ncm 2>&1"
+                let phCmd = "\(Self.clearPhoneProxyShell); svc usb setFunctions rndis 2>&1 || svc usb setFunctions ncm 2>&1"
                 let phRes = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 12)
                 msg = phRes.code == 0
                     ? "[+] Mode 3 LIVE: Phone sharing internet to Mac via USB!"
@@ -621,11 +909,11 @@ final class BridgeViewModel: ObservableObject {
                 Self.stopWgQuiet(wgPath: wgPath)
                 if phoneOk {
                     _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
-                    let phCmd = "if [ -x /data/local/tmp/wg_stop_redmi.sh ]; then /data/local/tmp/wg_stop_redmi.sh >/dev/null 2>&1 || true; fi; if [ -x /data/local/tmp/awdl_stop_redmi.sh ]; then /data/local/tmp/awdl_stop_redmi.sh >/dev/null 2>&1 || true; fi; killall owl 2>/dev/null || true; settings put global http_proxy :0 2>/dev/null || true; settings delete global http_proxy 2>/dev/null || true; settings delete global global_http_proxy_host 2>/dev/null || true; settings delete global global_http_proxy_port 2>/dev/null || true; settings put global captive_portal_mode 1 2>/dev/null || true; svc wifi enable 2>/dev/null || true"
+                    let phCmd = "if [ -x /data/local/tmp/awdl_stop_redmi.sh ]; then /data/local/tmp/awdl_stop_redmi.sh >/dev/null 2>&1 || true; fi; \(Self.clearPhoneProxyShell); svc wifi enable 2>/dev/null || true"
                     _ = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 18)
-                    msg = "[+] Restored Mac + Phone to Normal Wi-Fi."
+                    msg = "[+] Restored Mac + Phone to Normal Wi-Fi (all proxy keys cleared)."
                 } else {
-                    msg = "[+] Stopped Mac WireGuard & tunnels."
+                    msg = "[+] Normal Wi-Fi active (Mac tunnels stopped)."
                 }
             }
 
@@ -683,7 +971,6 @@ final class BridgeViewModel: ObservableObject {
         }
     }
 
-    // Strict input allowlist validators (prevents shell injection)
     private static func isValidIPv4(_ s: String) -> Bool {
         let parts = s.split(separator: ".")
         guard parts.count == 4 else { return false }
@@ -714,7 +1001,6 @@ final class BridgeViewModel: ObservableObject {
         return runProcess("/usr/bin/osascript", args: ["-e", "do shell script \"\(escaped)\" with administrator privileges"], timeout: 60)
     }
 
-    // Async pipe drain + hard timeout (prevents deadlocks & hung UI)
     private static func runProcess(_ executable: String, args: [String], timeout: TimeInterval = 10) -> (code: Int32, out: String) {
         guard FileManager.default.isExecutableFile(atPath: executable) else {
             return (-1, "Binary not found: \(executable)")
