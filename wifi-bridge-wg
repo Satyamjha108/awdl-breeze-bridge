@@ -110,7 +110,8 @@ EOF
       printf 'nat on %s from 10.66.66.0/24 to any -> (%s)\n' "$TARGET_IF" "$TARGET_IF" >> "$PF_RULE"
     fi
     if { [ "$MODE" = "direct" ] || [ "$MODE" = "en0" ]; } && [ "$EGRESS_IF" != "en0" ] && [ -n "$EN0_GW" ] && [ -n "$WG_IF" ]; then
-      printf 'pass in quick on %s route-to (en0 %s) inet from 10.66.66.0/24 to any keep state\n' "$WG_IF" "$EN0_GW" >> "$PF_RULE"
+      printf 'pass in quick on %s inet from 10.66.66.0/24 to 10.66.66.0/24 keep state\n' "$WG_IF" >> "$PF_RULE"
+      printf 'pass in quick on %s route-to (en0 %s) inet from 10.66.66.0/24 to ! 10.66.66.0/24 keep state\n' "$WG_IF" "$EN0_GW" >> "$PF_RULE"
     fi
 
     pfctl -e 2>/dev/null || true
