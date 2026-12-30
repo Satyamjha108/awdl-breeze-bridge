@@ -6,16 +6,18 @@
 
 # MacLink Hotspot
 
-**Five-mode wireless &amp; USB internet bridge between Apple Silicon macOS (`awdl0` / `en0`) and rooted Android (`qcacld-3.0` / KernelSU).**
+> **Requirement note:** Mode 01 (Direct AWDL) requires a rooted Android with KernelSU, on Snapdragon SoCs. Modes 02 to 04 run on stock Android and macOS. No root, no extra apps.
 
-Routerless 5 GHz AWDL peer-to-peer link, dual-stack C LAN proxy, bidirectional USB tethering, and deterministic RAM-only rollback.
+**Five-mode wireless &amp; USB internet bridge between Apple Silicon macOS (`awdl0` / `en0`) and Android.**
+
+Routerless 5 GHz AWDL peer-to-peer link (Mode 01, rooted), dual-stack C LAN proxy, bidirectional USB tethering (Modes 02 to 04, stock), and deterministic RAM-only rollback.
 
 <p>
-  <a href="https://satyamkumar.me/maclink-hotspot/"><img src="https://img.shields.io/badge/Website-satyamkumar.me%2Fmaclink--hotspot-c29547?style=for-the-badge&labelColor=11110e" alt="Website" /></a>
-  <a href="https://github.com/Satyamjha108/maclink-hotspot/releases/latest"><img src="https://img.shields.io/github/v/release/Satyamjha108/maclink-hotspot?style=for-the-badge&color=7f8f7d&labelColor=11110e&label=Release" alt="Latest Release" /></a>
-  <a href="https://github.com/Satyamjha108/maclink-hotspot/actions"><img src="https://img.shields.io/github/actions/workflow/status/Satyamjha108/maclink-hotspot/build-app.yml?style=for-the-badge&label=CI%20Build&color=7f8f7d&labelColor=11110e" alt="CI Status" /></a>
-  <img src="https://img.shields.io/badge/Modes-5%20Switchable-c29547?style=for-the-badge&labelColor=11110e" alt="5 Modes" />
-  <img src="https://img.shields.io/badge/Safety-RAM%20Only%20tmpfs-7f8f7d?style=for-the-badge&labelColor=11110e" alt="RAM Only Safety" />
+  <a href="https://satyamkumar.me/maclink-hotspot/"><img src="https://img.shields.io/badge/satyamkumar.me-11110E?style=flat-square&label=live&labelColor=C84B3E" alt="Website" /></a>
+  <a href="https://github.com/Satyamjha108/maclink-hotspot/releases/latest"><img src="https://img.shields.io/badge/v1.3.0-C84B3E?style=flat-square&label=release&labelColor=11110E" alt="Latest Release" /></a>
+  <a href="https://github.com/Satyamjha108/maclink-hotspot/actions"><img src="https://img.shields.io/github/actions/workflow/status/Satyamjha108/maclink-hotspot/build-app.yml?style=flat-square&label=ci%20build&color=5F8F6D&labelColor=11110E" alt="CI Status" /></a>
+  <img src="https://img.shields.io/badge/modes-5%20switchable-D4962A?style=flat-square&labelColor=11110E" alt="5 Modes" />
+  <img src="https://img.shields.io/badge/safety-ram%20only%20tmpfs-5F8F6D?style=flat-square&labelColor=11110E" alt="RAM Only Safety" />
 </p>
 
 <p>
@@ -130,5 +132,9 @@ Download verified binaries with `SHA256SUMS.txt` from **[Release v1.3.0](https:/
 - `qcacld-3.0` TX injection references: [`kimocoder/qualcomm_android_monitor_mode`](https://github.com/kimocoder/qualcomm_android_monitor_mode) &amp; [`tapas-wlan-inject`](https://github.com/KostyagithuJssjsj/tapas-wlan-inject)
 
 <div align="center">
-  <sub>Built by <a href="https://satyamkumar.me/">Satyam Kumar (@Satyamjha108)</a> &middot; <a href="https://satyamkumar.me/maclink-hotspot/">Documentation Site</a> &middot; <a href="https://github.com/Satyamjha108/phone-link-mac">Phone Link for Mac</a> &middot; <a href="https://github.com/Satyamjha108/tare-mac">Tare Suite</a></sub>
+  <sub>Built by <a href="https://satyamkumar.me/">Satyam Kumar (@Satyamjha108)</a> · <a href="https://satyamkumar.me/maclink-hotspot/">Documentation Site</a></sub>
 </div>
+
+---
+
+More from the studio · [Mac Digital Wellbeing](https://github.com/Satyamjha108/mac-digital-wellbeing) · [Tare Suite](https://github.com/Satyamjha108/tare-mac) · [Phone Link for Mac](https://github.com/Satyamjha108/phone-link-mac) · [MacLink Hotspot](https://github.com/Satyamjha108/maclink-hotspot) · [satyamkumar.me](https://satyamkumar.me/)
