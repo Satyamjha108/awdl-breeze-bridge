@@ -8,6 +8,14 @@
 
 > **Requirement note:** Mode 01 (Direct AWDL) requires a rooted Android with KernelSU, on Snapdragon SoCs. Modes 02 to 04 run on stock Android and macOS. No root, no extra apps.
 
+| Mode | Link | Root needed | Stock OK | Best for |
+| :--- | :--- | :---: | :---: | :--- |
+| **01 · Direct AWDL** | 5 GHz AWDL (Ch 149, `awdl0` to `owl0`) | Yes (KernelSU, Snapdragon) | No | Routerless direct link |
+| **02 · Same-Wi-Fi Bridge** | Stock Wi-Fi LAN (`[::]:8888` C proxy) | No | Yes | Sharing Mac Wi-Fi/VPN on LAN |
+| **03 · USB Share to Mac** | USB gadget Ethernet (`rndis` / `ncm`) | No | Yes | Phone 5G to Mac over cable |
+| **04 · USB Receive from Mac** | `adb reverse tcp:8888 tcp:8888` | No | Yes | Mac internet to phone over USB |
+| **05 · Normal Wi-Fi Restore** | Stock `qca_cld3_adrastea.ko` | Only to unload Mode 01 | Yes | Instant rollback |
+
 **Five-mode wireless &amp; USB internet bridge between Apple Silicon macOS (`awdl0` / `en0`) and Android.**
 
 Routerless 5 GHz AWDL peer-to-peer link (Mode 01, rooted), dual-stack C LAN proxy, bidirectional USB tethering (Modes 02 to 04, stock), and deterministic RAM-only rollback.

@@ -870,6 +870,80 @@ sudo wifi-bridge-wg start         # or: stop | status | start direct</code></pre
           </div>
         </div>
       </section>
+
+      <!-- 5-MODE MATRIX, DETAILS CARDS & MEASURED TERMINAL SUMMARY -->
+      <section id="matrix" class="band" aria-labelledby="matrix-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index" style="color:#c84b3e">Mode Matrix</span>
+              <h2 id="matrix-title" class="section-title">Five modes, <em>exact requirements</em></h2>
+            </div>
+            <p class="section-lead">
+              Check root requirements before downloading anything. Modes 02 to 05 need no root and no kernel module.
+            </p>
+          </div>
+          <div class="table-wrap">
+            <table class="spec-table">
+              <thead><tr><th>Mode</th><th>Link</th><th>Root needed</th><th>Stock OK</th><th>Best for</th></tr></thead>
+              <tbody>
+                <tr><td><strong>01 · Direct AWDL Hotspot</strong></td><td>5 GHz AWDL (Ch 149, awdl0 to owl0)</td><td>Yes (KernelSU, Snapdragon)</td><td>No</td><td>Routerless direct link</td></tr>
+                <tr><td><strong>02 · Same-Wi-Fi Bridge</strong></td><td>Stock Wi-Fi LAN ([::]:8888 C proxy)</td><td>No</td><td>Yes</td><td>Sharing Mac Wi-Fi/VPN on LAN</td></tr>
+                <tr><td><strong>03 · USB Share to Mac</strong></td><td>USB gadget Ethernet (rndis / ncm)</td><td>No</td><td>Yes</td><td>Phone 5G to Mac over cable</td></tr>
+                <tr><td><strong>04 · USB Receive from Mac</strong></td><td>adb reverse tcp:8888 tcp:8888</td><td>No</td><td>Yes</td><td>Mac internet to phone over USB</td></tr>
+                <tr><td><strong>05 · Normal Wi-Fi Restore</strong></td><td>Stock qca_cld3_adrastea.ko</td><td>Only to unload Mode 01</td><td>Yes</td><td>Instant rollback to stock Wi-Fi</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="faq" style="--product-ink:#c84b3e;margin-top:24px">
+            <details><summary>01 · Direct AWDL Hotspot (rooted Snapdragon / KernelSU)</summary><p class="faq-a">Loads patched qca_cld3_adrastea.ko strictly in RAM over a tmpfs overlay, starts owl, and talks 5 GHz Channel 149 directly to macOS awdl0. Requires AirDrop set to Everyone for 10 Minutes.</p></details>
+            <details><summary>02 · Same-Wi-Fi Bridge (stock Android &amp; macOS)</summary><p class="faq-a">Runs the zero-dependency dual-stack C proxy on [::]:8888 on your Mac. Zero kernel changes, works on any Android phone on the same router.</p></details>
+            <details><summary>03 · USB Share to Mac (stock Android &amp; macOS)</summary><p class="faq-a">Standard USB tethering over rndis/ncm from phone 5G or Wi-Fi into your Mac. Zero root, zero extra drivers.</p></details>
+            <details><summary>04 · USB Receive from Mac (stock Android &amp; macOS)</summary><p class="faq-a">Forwards the Mac's local C proxy to the phone using adb reverse tcp:8888 tcp:8888 over a single USB cable.</p></details>
+            <details><summary>05 · Normal Wi-Fi Restore (deterministic rollback)</summary><p class="faq-a">Unloads the RAM module, unmounts tmpfs, and reloads untouched stock Wi-Fi. A reboot always resets cleanly too.</p></details>
+          </div>
+          <div style="border:1px solid var(--rule);background:var(--bg-plane);padding:18px 20px;font-family:var(--font-mono);font-size:0.84rem;line-height:1.65;margin-top:24px;overflow-x:auto">
+            <div style="color:#c84b3e;font-size:0.74rem;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:10px">zsh · wifi-bridge status (measured hardware summary)</div>
+            <pre style="margin:0;white-space:pre-wrap">C Proxy Loopback:     40.0 Mbps  (10 MB transfer over [::]:8888)
+Direct AWDL ping6:    5 / 6      (5 GHz Channel 149 / 5745 MHz, P2P)
+Idle macOS CPU:       0.0%       (C proxy + SwiftUI menu bar helper)
+/vendor Disk Diff:    0 bytes    (RAM-only tmpfs overlay)</pre>
+          </div>
+          <p class="fig-caption" style="font-family:var(--font-mono);font-size:0.75rem;color:var(--ink-muted);margin-top:10px">
+            Measured on an Apple Silicon MacBook Air (en0 / awdl0) and Redmi 13 5G (breeze, KernelSU).
+          </p>
+        </div>
+      </section>
+
+      <!-- VISIBLE FAQ (matches FAQPage JSON-LD verbatim) -->
+      <section id="faq" class="band" aria-labelledby="faq-title">
+        <div class="container">
+          <div class="section-header">
+            <div>
+              <span class="section-index" style="color:#c84b3e">Questions</span>
+              <h2 id="faq-title" class="section-title">Asked and <em>answered</em></h2>
+            </div>
+          </div>
+          <div class="faq" style="--product-ink:#c84b3e">
+            <details>
+              <summary>Does MacLink need root?</summary>
+              <p class="faq-a">Only Mode 01 (Direct AWDL), which needs a rooted Snapdragon device with KernelSU. Modes 02 to 04 work on stock Android and macOS.</p>
+            </details>
+            <details>
+              <summary>What is AWDL?</summary>
+              <p class="faq-a">The peer-to-peer Wi-Fi protocol behind AirDrop and hotspot relay. Mode 01 speaks it directly from Android, which is why it needs kernel-level access.</p>
+            </details>
+            <details>
+              <summary>Does my traffic go through a server?</summary>
+              <p class="faq-a">No. It is a local bridge between your Mac and phone. Zero cloud.</p>
+            </details>
+            <details>
+              <summary>What does it cost?</summary>
+              <p class="faq-a">MIT open source, $0.</p>
+            </details>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer">
