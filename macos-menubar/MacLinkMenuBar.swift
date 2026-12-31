@@ -35,14 +35,17 @@ struct MacLinkApp: App {
     var body: some Scene {
         WindowGroup("MacLink Hotspot") {
             MacLinkRootView(vm: vm, compactPopover: false)
-                .frame(minWidth: 380, idealWidth: 396, maxWidth: 440, minHeight: 610, idealHeight: 670)
+                .frame(minWidth: 390, idealWidth: 406, maxWidth: 450, minHeight: 625, idealHeight: 685)
+                .background(MacLinkWindowConfigurator())
+                .clearWindowContainer()
         }
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
-        .defaultSize(width: 396, height: 670)
+        .defaultSize(width: 406, height: 685)
 
         MenuBarExtra {
             MacLinkRootView(vm: vm, compactPopover: true)
-                .frame(width: 364)
+                .frame(width: 372)
         } label: {
             Image(systemName: vm.menuIconName)
                 .symbolRenderingMode(.hierarchical)
@@ -96,84 +99,171 @@ enum MacLinkMode: String, CaseIterable, Identifiable {
         case .usbReceive: return "laptopcomputer.and.arrow.down"
         }
     }
+
+    var style: MacLinkModeStyle {
+        switch self {
+        case .stock: return .stock
+        case .awdl: return .awdl
+        case .lan: return .lan
+        case .usbShare: return .usbShare
+        case .usbReceive: return .usbReceive
+        }
+    }
 }
 
 struct MacLinkRootView: View {
     @ObservedObject var vm: BridgeViewModel
     let compactPopover: Bool
+    @Namespace private var tabNS
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            // Header
-            HStack(alignment: .center) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("MacLink Hotspot")
-                        .font(.system(size: compactPopover ? 14 : 16, weight: .bold))
-                    Text("v3.0 • Native 5-Mode Bridge")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Text(vm.activeBadgeText)
-                    .font(.system(size: 9.5, weight: .bold, design: .monospaced))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5)
-                            .fill(vm.badgeColor.opacity(0.18))
+        ZStack {
+            MacLinkVisualEffectView(
+                material: compactPopover ? .popover : .hudWindow,
+                blendingMode: .behindWindow,
+                state: .active
+            )
+            .ignoresSafeArea()
+
+            // Subtle ambient jewel tint reflecting the active mode
+            RadialGradient(
+                colors: [vm.activeMode.style.auraColor.opacity(0.14), Color.clear],
+                center: .topTrailing,
+                startRadius: 20,
+                endRadius: 340
+            )
+            .ignoresSafeArea()
+            .animation(.easeOut(duration: 0.35), value: vm.activeMode)
+
+            VStack(spacing: 0) {
+                // Luminous translucent header bar
+                HStack(alignment: .center, spacing: 10) {
+                    MacLinkJewelBadge(
+                        symbol: vm.activeMode.icon,
+                        topColor: vm.activeMode.style.topColor,
+                        bottomColor: vm.activeMode.style.bottomColor,
+                        size: compactPopover ? 26 : 30
                     )
-                    .foregroundStyle(vm.badgeColor)
-            }
-
-            // Segmented Tab Switcher
-            Picker("View", selection: $vm.selectedTab) {
-                ForEach(MacLinkTab.allCases) { tab in
-                    Text(tab.rawValue).tag(tab)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-
-            if vm.selectedTab == .admin {
-                AdminDeveloperPanel(compactPopover: compactPopover)
-            } else {
-                ControlsPanel(vm: vm)
-            }
-
-            Divider()
-
-            HStack(spacing: 8) {
-                Button(action: { vm.refresh() }) {
-                    Image(systemName: "arrow.clockwise")
-                }
-                .buttonStyle(.borderless)
-                .help("Refresh live state")
-
-                Text("Satyam Kumar (@Satyamjha108)")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
-
-                Spacer()
-
-                if compactPopover {
-                    Button("Open Window") {
-                        NSApp.activate(ignoringOtherApps: true)
-                        if let win = NSApp.windows.first(where: { $0.canBecomeMain && $0.title == "MacLink Hotspot" }) {
-                            win.makeKeyAndOrderFront(nil)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text("MacLink Hotspot")
+                            .font(.system(size: compactPopover ? 13.5 : 15, weight: .semibold))
+                            .tracking(-0.25)
+                            .foregroundStyle(MacLinkPalette.textPrimary)
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(vm.phoneProxyDirty && vm.activeMode == .stock ? MacLinkPalette.amber : MacLinkPalette.emerald)
+                                .frame(width: 6, height: 6)
+                            Text(vm.activeBadgeText.lowercased().capitalized + (vm.egressIface.isEmpty ? "" : " · \(vm.egressIface)"))
+                                .font(.system(size: 10.5, design: .monospaced))
+                                .monospacedDigit()
+                                .foregroundStyle(MacLinkPalette.textSecondary)
                         }
                     }
-                    .buttonStyle(.borderless)
-                    .font(.system(size: 10.5))
+                    Spacer()
+                    Button(action: { vm.refresh() }) {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(MacLinkPalette.textSecondary)
+                            .frame(width: 26, height: 26)
+                            .macLinkGlassCard(cornerRadius: 7)
+                    }
+                    .buttonStyle(MacLinkGlassButtonStyle(prominent: false))
+                    .help("Refresh live state (⌘R)")
+                    .keyboardShortcut("r", modifiers: .command)
                 }
+                .padding(.horizontal, compactPopover ? 14 : 18)
+                .padding(.top, compactPopover ? 12 : 28)
+                .padding(.bottom, 10)
 
-                Button("Quit") {
-                    NSApplication.shared.terminate(nil)
+                // Sliding Liquid Glass tab switcher
+                HStack(spacing: 3) {
+                    ForEach(MacLinkTab.allCases) { tab in
+                        let isSelected = vm.selectedTab == tab
+                        Button {
+                            withAnimation(reduceMotion ? .easeOut(duration: 0.1) : .snappy(duration: 0.24)) {
+                                vm.selectedTab = tab
+                            }
+                        } label: {
+                            Text(tab.rawValue)
+                                .font(.system(size: 11.5, weight: isSelected ? .semibold : .medium))
+                                .foregroundStyle(isSelected ? MacLinkPalette.textPrimary : MacLinkPalette.textSecondary)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 5.5)
+                                .background {
+                                    if isSelected {
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .fill(Color.white.opacity(0.14))
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                    .strokeBorder(Color.white.opacity(0.24), lineWidth: 0.5)
+                                            )
+                                            .matchedGeometryEffect(id: "maclink-tab-pill", in: tabNS)
+                                    }
+                                }
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .buttonStyle(.borderless)
-                .font(.system(size: 11))
+                .padding(3)
+                .background(MacLinkPalette.glassWell, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.10), lineWidth: 0.5)
+                )
+                .padding(.horizontal, compactPopover ? 14 : 18)
+                .padding(.bottom, 10)
+
+                ScrollView(.vertical, showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 11) {
+                        if vm.selectedTab == .admin {
+                            AdminDeveloperPanel(compactPopover: compactPopover)
+                        } else {
+                            ControlsPanel(vm: vm)
+                        }
+                    }
+                    .padding(.horizontal, compactPopover ? 14 : 18)
+                    .padding(.vertical, 4)
+                    .padding(.bottom, 8)
+                }
+                .scrollContentBackground(.hidden)
+
+                Rectangle()
+                    .fill(Color.white.opacity(0.10))
+                    .frame(height: 0.5)
+
+                // Footer strip
+                HStack(spacing: 10) {
+                    Text("v3.2 · @Satyamjha108")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(MacLinkPalette.textTertiary)
+
+                    Spacer()
+
+                    if compactPopover {
+                        Button("Open Window") {
+                            NSApp.activate(ignoringOtherApps: true)
+                            if let win = NSApp.windows.first(where: { $0.canBecomeMain && $0.title == "MacLink Hotspot" }) {
+                                win.makeKeyAndOrderFront(nil)
+                            }
+                        }
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(MacLinkPalette.textSecondary)
+                    }
+
+                    Button("Quit") {
+                        NSApplication.shared.terminate(nil)
+                    }
+                    .buttonStyle(.borderless)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(MacLinkPalette.textSecondary)
+                    .keyboardShortcut("q", modifiers: .command)
+                }
+                .padding(.horizontal, compactPopover ? 14 : 18)
+                .padding(.vertical, 9)
             }
         }
-        .padding(compactPopover ? 14 : 16)
         .onAppear { vm.refresh() }
     }
 }
@@ -182,75 +272,93 @@ struct ControlsPanel: View {
     @ObservedObject var vm: BridgeViewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // Live Readiness Strip
-            VStack(spacing: 5) {
-                HStack(spacing: 6) {
-                    ReadinessPill(
+        VStack(alignment: .leading, spacing: 11) {
+            // Luminous Glass Status Ledger
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    StatusMetricCell(
                         label: "ADB",
                         value: vm.adbConnected ? (vm.adbModel.isEmpty ? "Ready" : vm.adbModel) : "Unplugged",
-                        ok: vm.adbConnected,
-                        warn: false
+                        dotColor: vm.adbConnected ? MacLinkPalette.emerald : MacLinkPalette.textTertiary
                     )
-                    ReadinessPill(
+                    Rectangle().fill(Color.white.opacity(0.10)).frame(width: 0.5, height: 28)
+                    StatusMetricCell(
                         label: "AirDrop",
                         value: vm.isAirDropEveryone ? "Everyone" : vm.airDropMode,
-                        ok: vm.isAirDropEveryone,
-                        warn: !vm.isAirDropEveryone
+                        dotColor: vm.isAirDropEveryone ? MacLinkPalette.emerald : MacLinkPalette.amber
                     )
                 }
-                HStack(spacing: 6) {
-                    ReadinessPill(
-                        label: "Phone Proxy",
+                Rectangle().fill(Color.white.opacity(0.10)).frame(height: 0.5)
+                HStack(spacing: 0) {
+                    StatusMetricCell(
+                        label: "Proxy",
                         value: !vm.adbConnected ? "No Phone" : (vm.phoneProxyDirty ? "Stuck" : "Clean"),
-                        ok: vm.adbConnected && !vm.phoneProxyDirty,
-                        warn: vm.adbConnected && vm.phoneProxyDirty
+                        dotColor: !vm.adbConnected ? MacLinkPalette.textTertiary : (vm.phoneProxyDirty ? MacLinkPalette.amber : MacLinkPalette.emerald)
                     )
-                    ReadinessPill(
+                    Rectangle().fill(Color.white.opacity(0.10)).frame(width: 0.5, height: 28)
+                    StatusMetricCell(
                         label: "Sudo",
                         value: vm.hasPasswordlessSudo ? "No Prompt" : "Prompt",
-                        ok: vm.hasPasswordlessSudo,
-                        warn: !vm.hasPasswordlessSudo
+                        dotColor: vm.hasPasswordlessSudo ? MacLinkPalette.emerald : MacLinkPalette.amber
                     )
                 }
             }
+            .macLinkGlassCard(cornerRadius: 12)
+            .macLinkScrollLift()
 
             if vm.adbConnected && vm.phoneProxyDirty && vm.activeMode == .stock {
                 Button(action: { vm.healPhoneMobileData() }) {
-                    HStack {
+                    HStack(spacing: 6) {
                         Image(systemName: "bandage.fill")
-                        Text("Heal Stuck Phone Mobile Data (\(vm.phoneProxySummary))")
+                        Text("Heal Phone Data (\(vm.phoneProxySummary))")
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
+                    .padding(.vertical, 7)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.orange)
-                .controlSize(.small)
+                .buttonStyle(MacLinkGlassButtonStyle(tint: MacLinkPalette.vermilion, prominent: true, cornerRadius: 9))
                 .disabled(vm.isBusy)
             }
 
             if !vm.isAirDropEveryone {
-                HStack(spacing: 6) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                    Text("Mode 1 needs AirDrop = Everyone (10m)")
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    MacLinkJewelBadge(
+                        symbol: "airdrop",
+                        topColor: MacLinkPalette.amberTop,
+                        bottomColor: MacLinkPalette.amberBottom,
+                        size: 20
+                    )
+                    Text("Mode 1 needs AirDrop → Everyone")
+                        .font(.system(size: 11))
+                        .foregroundStyle(MacLinkPalette.textSecondary)
                     Spacer()
                     Button("Open") { vm.openAirDropSettings() }
-                        .controlSize(.mini)
+                        .buttonStyle(.borderless)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(MacLinkPalette.amber)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 6).fill(Color.orange.opacity(0.10)))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .macLinkGlassCard(cornerRadius: 10, glowColor: MacLinkPalette.amber, isActive: true)
             }
 
-            // 5 One-Click Mode Switches (Normal Wi-Fi first & default)
+            // 5 Jewel-Toned Liquid Glass Mode Tiles
             VStack(spacing: 6) {
+                HStack {
+                    Text("BRIDGE MODES")
+                        .font(.system(size: 10, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(MacLinkPalette.textTertiary)
+                    Spacer()
+                    Text("5 transports")
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(MacLinkPalette.textTertiary)
+                }
+                .padding(.horizontal, 2)
+
                 ForEach(MacLinkMode.allCases) { mode in
                     ModeSwitchRow(
                         mode: mode,
@@ -260,46 +368,53 @@ struct ControlsPanel: View {
                         blockReason: vm.blockReason(mode),
                         action: { vm.activateMode(mode) }
                     )
+                    .macLinkScrollLift()
                 }
             }
 
-            // Action Row: Heal Phone Data + Mode 1 Egress NAT
+            // NAT egress & quick tools
             HStack(spacing: 8) {
                 Text("Mode 1 NAT")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 11))
+                    .foregroundStyle(MacLinkPalette.textSecondary)
+                Spacer()
                 Picker("Egress NAT", selection: $vm.egressMode) {
-                    Text("Auto (WARP)").tag("auto")
+                    Text("Auto").tag("auto")
                     Text("Direct (en0)").tag("direct")
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .controlSize(.small)
+                .frame(width: 158)
                 .disabled(vm.isBusy)
             }
 
             HStack(spacing: 8) {
                 Button(action: { vm.healPhoneMobileData() }) {
-                    Label("Heal Phone Data", systemImage: "cross.case")
-                        .font(.system(size: 11, weight: .medium))
+                    Label("Heal Data", systemImage: "cross.case.fill")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(MacLinkPalette.textPrimary)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .macLinkGlassCard(cornerRadius: 9)
                 }
-                .controlSize(.small)
+                .buttonStyle(MacLinkGlassButtonStyle(prominent: false))
                 .disabled(vm.isBusy || !vm.adbConnected)
 
                 Button(action: { vm.runQuickPing() }) {
-                    Label("Ping Test", systemImage: "speedometer")
-                        .font(.system(size: 11, weight: .medium))
+                    Label("Ping 1.1.1.1", systemImage: "waveform.path.ecg")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(MacLinkPalette.textPrimary)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .macLinkGlassCard(cornerRadius: 9)
                 }
-                .controlSize(.small)
+                .buttonStyle(MacLinkGlassButtonStyle(prominent: false))
                 .disabled(vm.isBusy)
             }
 
-            Divider()
-
-            // Live Addresses & Copy Buttons
-            VStack(spacing: 5) {
+            // Live endpoints ledger
+            VStack(spacing: 0) {
                 InfoRow(
                     label: "AWDL IPv6",
                     value: vm.awdlIpv6.isEmpty ? "Unavailable" : vm.awdlIpv6,
@@ -307,38 +422,52 @@ struct ControlsPanel: View {
                     copiedKey: $vm.copiedKey,
                     onCopy: { vm.copy(vm.awdlIpv6, id: "awdl") }
                 )
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
                 InfoRow(
-                    label: "Mac Wi-Fi IP",
+                    label: "Mac Wi-Fi",
                     value: vm.lanIp.isEmpty ? "Disconnected" : "\(vm.lanIp):8888",
                     copyId: "lan",
                     copiedKey: $vm.copiedKey,
                     onCopy: { vm.copy(vm.lanIp, id: "lan") }
                 )
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
                 InfoRow(
                     label: "WG PubKey",
-                    value: vm.wgPubKey.isEmpty ? "Missing" : String(vm.wgPubKey.prefix(20)) + "…",
+                    value: vm.wgPubKey.isEmpty ? "Missing" : String(vm.wgPubKey.prefix(18)) + "…",
                     copyId: "wgpub",
                     copiedKey: $vm.copiedKey,
                     onCopy: { vm.copy(vm.wgPubKey, id: "wgpub") }
                 )
             }
+            .padding(.horizontal, 11)
+            .macLinkGlassCard(cornerRadius: 11)
 
             if !vm.hasPasswordlessSudo && vm.hasWgScript {
                 Button(action: { vm.installPasswordlessSudo() }) {
-                    Label("Enable Passwordless Toggle (One-Time)", systemImage: "lock.open")
-                        .font(.system(size: 11))
+                    Label("Enable Passwordless Toggle (One-Time)", systemImage: "lock.open.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
                 }
-                .controlSize(.small)
+                .buttonStyle(MacLinkGlassButtonStyle(tint: MacLinkPalette.vermilion, prominent: true, cornerRadius: 9))
                 .disabled(vm.isBusy)
             }
 
             if !vm.lastMessage.isEmpty {
                 Text(vm.lastMessage)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(vm.lastMessage.hasPrefix("[ERR]") ? .red : (vm.lastMessage.hasPrefix("[+]") ? .green : .secondary))
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(
+                        vm.lastMessage.hasPrefix("[ERR]")
+                            ? MacLinkPalette.vermilion
+                            : (vm.lastMessage.hasPrefix("[+]") ? MacLinkPalette.emerald : MacLinkPalette.textSecondary)
+                    )
                     .lineLimit(4)
                     .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .macLinkGlassCard(cornerRadius: 9)
             }
         }
     }
@@ -366,126 +495,128 @@ struct AdminDeveloperPanel: View {
                 Image(nsImage: img)
                     .resizable()
                     .scaledToFill()
-                    .frame(width: compactPopover ? 92 : 108, height: compactPopover ? 92 : 108)
+                    .frame(width: compactPopover ? 84 : 96, height: compactPopover ? 84 : 96)
                     .clipShape(Circle())
-                    .overlay(
-                        Circle().stroke(Color(red: 0.784, green: 0.427, blue: 0.231), lineWidth: 2)
-                    )
+                    .overlay(Circle().strokeBorder(MacLinkPalette.vermilion.opacity(0.65), lineWidth: 1.5))
+                    .shadow(color: MacLinkPalette.vermilion.opacity(0.28), radius: 10, x: 0, y: 4)
             } else {
                 Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 72))
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 68))
+                    .foregroundStyle(MacLinkPalette.textTertiary)
             }
 
             VStack(spacing: 3) {
                 Text("Satyam Kumar")
-                    .font(.system(size: 18, weight: .bold))
-                Text("Developer & Maintainer • @Satyamjha108")
+                    .font(.system(size: 17, weight: .semibold))
+                    .tracking(-0.3)
+                    .foregroundStyle(MacLinkPalette.textPrimary)
+                Text("@Satyamjha108")
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(Color(red: 0.784, green: 0.427, blue: 0.231))
+                    .foregroundStyle(MacLinkPalette.vermilion)
                 Text("B.Tech AI & ML · Sandip University, Nashik")
                     .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MacLinkPalette.textSecondary)
             }
 
             Text("Building native macOS & Android utilities, local-first AI tools, and open-source networking systems.")
                 .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(MacLinkPalette.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 6)
 
             Button(action: { openURL("https://github.com/Satyamjha108") }) {
                 Label("Follow on GitHub", systemImage: "star.fill")
-                    .font(.system(size: 12.5, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 7)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Color(red: 0.784, green: 0.427, blue: 0.231))
+            .buttonStyle(MacLinkGlassButtonStyle(tint: MacLinkPalette.vermilion, prominent: true, cornerRadius: 9))
 
-            VStack(spacing: 6) {
-                AdminLinkRow(icon: "globe", title: "Portfolio", value: "satyamkumar.me") {
+            VStack(spacing: 0) {
+                AdminLinkRow(icon: "globe", top: MacLinkPalette.tealTop, bottom: MacLinkPalette.tealBottom, title: "Portfolio", value: "satyamkumar.me") {
                     openURL("https://satyamkumar.me/")
                 }
-                AdminLinkRow(icon: "briefcase", title: "LinkedIn", value: "in/satyamkumarjhha") {
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+                AdminLinkRow(icon: "briefcase.fill", top: MacLinkPalette.indigoTop, bottom: MacLinkPalette.indigoBottom, title: "LinkedIn", value: "in/satyamkumarjhha") {
                     openURL("https://linkedin.com/in/satyamkumarjhha")
                 }
-                AdminLinkRow(icon: "at", title: "X (Twitter)", value: "@Satyam_jhha") {
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+                AdminLinkRow(icon: "at", top: MacLinkPalette.vermilionTop, bottom: MacLinkPalette.vermilionBottom, title: "X (Twitter)", value: "@Satyam_jhha") {
                     openURL("https://x.com/Satyam_jhha")
                 }
-                AdminLinkRow(icon: "envelope", title: "Email", value: "Satyamjha8424@gmail.com") {
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+                AdminLinkRow(icon: "envelope.fill", top: MacLinkPalette.emeraldTop, bottom: MacLinkPalette.emeraldBottom, title: "Email", value: "Satyamjha8424@gmail.com") {
                     openURL("mailto:Satyamjha8424@gmail.com")
                 }
-                AdminLinkRow(icon: "chevron.left.forwardslash.chevron.right", title: "Source Repo", value: "maclink-hotspot") {
+                Rectangle().fill(Color.white.opacity(0.08)).frame(height: 0.5)
+                AdminLinkRow(icon: "chevron.left.forwardslash.chevron.right", top: MacLinkPalette.amberTop, bottom: MacLinkPalette.amberBottom, title: "Source Repo", value: "maclink-hotspot") {
                     openURL("https://github.com/Satyamjha108/maclink-hotspot")
                 }
             }
-
-            if !compactPopover {
-                Spacer(minLength: 4)
-            }
+            .macLinkGlassCard(cornerRadius: 12)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
     }
 }
 
 struct AdminLinkRow: View {
     let icon: String
+    let top: Color
+    let bottom: Color
     let title: String
     let value: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                Image(systemName: icon)
-                    .font(.system(size: 12))
-                    .foregroundStyle(Color(red: 0.784, green: 0.427, blue: 0.231))
-                    .frame(width: 18)
+            HStack(spacing: 10) {
+                MacLinkJewelBadge(symbol: icon, topColor: top, bottomColor: bottom, size: 22)
                 Text(title)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(MacLinkPalette.textPrimary)
                 Spacer()
                 Text(value)
                     .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(MacLinkPalette.textSecondary)
                     .lineLimit(1)
                 Image(systemName: "arrow.up.right")
-                    .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(MacLinkPalette.textTertiary)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 7).fill(Color.secondary.opacity(0.10)))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 }
 
-struct ReadinessPill: View {
+struct StatusMetricCell: View {
     let label: String
     let value: String
-    let ok: Bool
-    let warn: Bool
+    let dotColor: Color
 
     var body: some View {
-        HStack(spacing: 5) {
-            Circle()
-                .fill(ok ? Color.green : (warn ? Color.orange : Color.secondary.opacity(0.6)))
-                .frame(width: 6, height: 6)
+        HStack(spacing: 6) {
+            ZStack {
+                Circle().fill(dotColor.opacity(0.30)).frame(width: 10, height: 10)
+                Circle().fill(dotColor).frame(width: 5.5, height: 5.5)
+            }
             Text(label)
-                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                .foregroundStyle(.secondary)
-            Spacer(minLength: 2)
+                .font(.system(size: 10.5))
+                .foregroundStyle(MacLinkPalette.textSecondary)
+            Spacer(minLength: 4)
             Text(value)
-                .font(.system(size: 9.5, design: .monospaced))
+                .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                .monospacedDigit()
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .foregroundStyle(warn ? Color.orange : Color.primary)
+                .foregroundStyle(MacLinkPalette.textPrimary)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
         .frame(maxWidth: .infinity)
-        .background(RoundedRectangle(cornerRadius: 5).fill(warn ? Color.orange.opacity(0.12) : Color.secondary.opacity(0.10)))
     }
 }
 
@@ -499,51 +630,47 @@ struct ModeSwitchRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 9) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(isActive ? Color.green.opacity(0.22) : Color.secondary.opacity(0.14))
+            HStack(spacing: 10) {
+                if isBusy {
+                    ProgressView()
+                        .controlSize(.small)
                         .frame(width: 28, height: 28)
-                    if isBusy {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: mode.icon)
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(isActive ? Color.green : Color.primary)
-                    }
+                } else {
+                    MacLinkJewelBadge(
+                        symbol: mode.icon,
+                        topColor: mode.style.topColor,
+                        bottomColor: mode.style.bottomColor,
+                        size: 28
+                    )
+                    .opacity(isDisabled && !isActive ? 0.45 : 1.0)
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(mode.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isDisabled ? .secondary : .primary)
+                        .font(.system(size: 12.5, weight: isActive ? .semibold : .medium))
+                        .foregroundStyle(isDisabled && !isActive ? MacLinkPalette.textTertiary : MacLinkPalette.textPrimary)
                     Text(blockReason.isEmpty ? mode.subtitle : blockReason)
-                        .font(.system(size: 10))
-                        .foregroundStyle(blockReason.isEmpty ? Color.secondary : Color.orange)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(blockReason.isEmpty ? MacLinkPalette.textSecondary : MacLinkPalette.amber)
                         .lineLimit(1)
                 }
                 Spacer()
                 if isActive {
-                    Text(mode == .stock ? "NORMAL" : "ON")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.green)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.green.opacity(0.16)))
+                    HStack(spacing: 4) {
+                        Circle().fill(mode.style.auraColor).frame(width: 6, height: 6)
+                        Text(mode == .stock ? "Default" : "Live")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(MacLinkPalette.textPrimary)
+                    }
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(mode.style.auraColor.opacity(0.22)))
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(
-                RoundedRectangle(cornerRadius: 7)
-                    .fill(isActive ? Color.green.opacity(0.08) : Color.secondary.opacity(0.06))
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 7)
-                    .stroke(isActive ? Color.green.opacity(0.45) : Color.secondary.opacity(0.15), lineWidth: 1)
-            )
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .macLinkGlassCard(cornerRadius: 11, glowColor: mode.style.auraColor, isActive: isActive)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MacLinkGlassButtonStyle(tint: mode.style.auraColor, prominent: false, cornerRadius: 11))
         .disabled(isDisabled)
     }
 }
@@ -556,25 +683,28 @@ struct InfoRow: View {
     let onCopy: () -> Void
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 8) {
             Text(label)
-                .font(.system(size: 10.5))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 11))
+                .foregroundStyle(MacLinkPalette.textSecondary)
             Spacer()
             Text(value)
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.system(size: 11, design: .monospaced))
+                .monospacedDigit()
+                .foregroundStyle(MacLinkPalette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.middle)
             if !value.isEmpty && value != "Unavailable" && value != "Disconnected" && value != "Missing" {
                 Button(action: onCopy) {
                     Image(systemName: copiedKey == copyId ? "checkmark" : "doc.on.doc")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(copiedKey == copyId ? .green : .secondary)
+                        .font(.system(size: 10))
+                        .foregroundStyle(copiedKey == copyId ? MacLinkPalette.emerald : MacLinkPalette.textTertiary)
                 }
                 .buttonStyle(.borderless)
                 .help("Copy \(label)")
             }
         }
+        .padding(.vertical, 7)
     }
 }
 
@@ -695,7 +825,7 @@ final class BridgeViewModel: ObservableObject {
 
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let wgExists = FileManager.default.isExecutableFile(atPath: wgPath)
-            let relayUp = Self.runShell("/usr/bin/pgrep -f 'awdl_udp_relay 51820' >/dev/null 2>&1").code == 0
+            let relayUp = Self.runShell("/usr/bin/pgrep -f 'awdl_udp_relay 5182[02]' >/dev/null 2>&1").code == 0
             let proxyUp = Self.runShell("/usr/bin/pgrep -f 'mac_wifi_bridge' >/dev/null 2>&1").code == 0
             let awdl = Self.runShell("/sbin/ifconfig awdl0 2>/dev/null | /usr/bin/awk '/inet6 fe80/{print $2; exit}' | /usr/bin/cut -d% -f1").out
             let lan = Self.runShell("/usr/sbin/ipconfig getifaddr en0 2>/dev/null || true").out
@@ -890,11 +1020,34 @@ final class BridgeViewModel: ObservableObject {
                 }
                 Self.stopWgQuiet(wgPath: wgPath)
                 _ = Self.runProcess(adb, args: ["reverse", "--remove-all"], timeout: 4)
-                let phCmd = "\(Self.clearPhoneProxyShell); svc usb setFunctions rndis 2>&1 || svc usb setFunctions ncm 2>&1"
-                let phRes = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 12)
-                msg = phRes.code == 0
-                    ? "[+] Mode 3 LIVE: Phone sharing internet to Mac via USB!"
-                    : "[ERR] USB share failed: \(phRes.out.prefix(120))"
+                // Apple Silicon macOS has no RNDIS driver (HoRNDIS blocked); CDC-NCM is native.
+                // `svc usb setFunctions` exits 0 even if a function fails to apply, so verify sys.usb.state.
+                let phCmd = """
+                \(Self.clearPhoneProxyShell)
+                svc usb setFunctions ncm 2>&1 || true
+                OK=0
+                for i in 1 2 3 4 5 6 7 8 9 10; do
+                  case ",$(getprop sys.usb.state 2>/dev/null)," in *,ncm,*) OK=1; break ;; esac
+                  sleep 0.2
+                done
+                if [ "$OK" = "0" ]; then
+                  svc usb setFunctions rndis 2>&1 || true
+                  for i in 1 2 3 4 5 6 7 8 9 10; do
+                    case ",$(getprop sys.usb.state 2>/dev/null)," in *,rndis,*) OK=2; break ;; esac
+                    sleep 0.2
+                  done
+                fi
+                echo "USB_MODE=$OK state=$(getprop sys.usb.state 2>/dev/null)"
+                [ "$OK" != "0" ]
+                """
+                let phRes = Self.runProcess(adb, args: ["shell", "su", "-c", phCmd], timeout: 14)
+                if phRes.out.contains("USB_MODE=1") {
+                    msg = "[+] Mode 3 LIVE (CDC-NCM): Phone sharing internet to Mac via USB!"
+                } else if phRes.out.contains("USB_MODE=2") {
+                    msg = "[!] Phone fell back to RNDIS (unsupported on Apple Silicon macOS — use Hotspot)."
+                } else {
+                    msg = "[ERR] USB share failed: \(phRes.out.prefix(120))"
+                }
 
             case .usbReceive:
                 guard phoneOk else {
@@ -997,7 +1150,7 @@ final class BridgeViewModel: ObservableObject {
     }
 
     private static func stopWgQuiet(wgPath: String) {
-        if runShell("/usr/bin/pgrep -f 'awdl_udp_relay 51820' >/dev/null 2>&1").code == 0 {
+        if runShell("/usr/bin/pgrep -f 'awdl_udp_relay 5182[02]' >/dev/null 2>&1").code == 0 {
             _ = runProcess("/usr/bin/sudo", args: ["-n", wgPath, "stop"], timeout: 10)
         }
     }

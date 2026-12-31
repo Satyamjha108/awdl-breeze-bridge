@@ -11,11 +11,12 @@ PORTRAIT_SRC="${SCRIPT_DIR}/../../satyamjha108.github.io/assets/satyam-portrait.
 
 mkdir -p "$MACOS_DIR" "$RES_DIR"
 
-echo "[*] Compiling MacLink v3.0 (window + menu bar)..."
+echo "[*] Compiling MacLink v3.1 (Vermilion/Graphite instrument UI)..."
 swiftc -O \
   -parse-as-library \
   -framework SwiftUI \
   -framework AppKit \
+  "${SCRIPT_DIR}/MacLinkTheme.swift" \
   "${SCRIPT_DIR}/MacLinkMenuBar.swift" \
   -o "${MACOS_DIR}/MacLink"
 
@@ -36,19 +37,19 @@ let size = NSSize(width: 1024, height: 1024)
 let img = NSImage(size: size)
 img.lockFocus()
 let rect = NSRect(origin: .zero, size: size)
-let bgPath = NSBezierPath(roundedRect: rect.insetBy(dx: 48, dy: 48), xRadius: 210, yRadius: 210)
-NSColor(calibratedRed: 0.067, green: 0.067, blue: 0.055, alpha: 1.0).setFill()
+let bgPath = NSBezierPath(roundedRect: rect.insetBy(dx: 100, dy: 100), xRadius: 190, yRadius: 190)
+NSColor(calibratedRed: 0.095, green: 0.098, blue: 0.106, alpha: 1.0).setFill()
 bgPath.fill()
-NSColor(calibratedRed: 0.784, green: 0.427, blue: 0.231, alpha: 0.55).setStroke()
-bgPath.lineWidth = 14
+NSColor(calibratedRed: 0.910, green: 0.325, blue: 0.204, alpha: 0.65).setStroke()
+bgPath.lineWidth = 12
 bgPath.stroke()
 
-let symConfig = NSImage.SymbolConfiguration(pointSize: 470, weight: .semibold)
+let symConfig = NSImage.SymbolConfiguration(pointSize: 420, weight: .semibold)
 if let sym = NSImage(systemSymbolName: "dot.radiowaves.left.and.right", accessibilityDescription: nil)?
     .withSymbolConfiguration(symConfig) {
     let tinted = NSImage(size: sym.size)
     tinted.lockFocus()
-    NSColor(calibratedRed: 0.784, green: 0.427, blue: 0.231, alpha: 1.0).set()
+    NSColor(calibratedRed: 0.910, green: 0.325, blue: 0.204, alpha: 1.0).set()
     NSRect(origin: .zero, size: sym.size).fill()
     sym.draw(in: NSRect(origin: .zero, size: sym.size), from: .zero, operation: .destinationIn, fraction: 1.0)
     tinted.unlockFocus()
@@ -95,11 +96,11 @@ cat <<'EOF' > "${CONTENTS}/Info.plist"
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>3.0</string>
+  <string>3.1</string>
   <key>CFBundleVersion</key>
-  <string>3</string>
+  <string>4</string>
   <key>LSMinimumSystemVersion</key>
-  <string>13.0</string>
+  <string>14.0</string>
   <key>LSUIElement</key>
   <false/>
 </dict>

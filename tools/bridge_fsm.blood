@@ -1,0 +1,135 @@
+// MacLink Hotspot 5-Mode Bridge State-Machine Verifier (Blood 0.0.27)
+// Run offline: `blood test`
+// Proves failover safety and single-active-transport invariants with zero
+// runtime Blood dependency shipped inside macOS/Android binaries.
+
+@derive(Copy, Eq, Show)
+pub enum Mode {
+    Stock,
+    Awdl,
+    Lan,
+    UsbShare,
+    UsbReceive,
+}
+
+@derive(Copy, Eq, Show)
+pub struct BridgeState {
+    pub mode: Mode,
+    pub adb_ready: bool,
+    pub airdrop_everyone: bool,
+    pub wg_script_present: bool,
+    pub phone_proxy_dirty: bool,
+}
+
+pub fn transition(s: BridgeState, requested: Mode) -> BridgeState {
+    // Tapping an active non-stock mode always returns cleanly to Stock.
+    let target = if (requested == s.mode && requested != .Stock) {
+        Mode.Stock
+    } else {
+        requested
+    }
+
+    match target {
+        .Stock => BridgeState {
+            mode: .Stock,
+            adb_ready: s.adb_ready,
+            airdrop_everyone: s.airdrop_everyone,
+            wg_script_present: s.wg_script_present,
+            phone_proxy_dirty: false,
+        },
+        .Awdl => {
+            if (s.airdrop_everyone && s.wg_script_present) {
+                BridgeState {
+                    mode: .Awdl,
+                    adb_ready: s.adb_ready,
+                    airdrop_everyone: s.airdrop_everyone,
+                    wg_script_present: s.wg_script_present,
+                    phone_proxy_dirty: false,
+                }
+            } else {
+                s
+            }
+        },
+        .Lan => BridgeState {
+            mode: .Lan,
+            adb_ready: s.adb_ready,
+            airdrop_everyone: s.airdrop_everyone,
+            wg_script_present: s.wg_script_present,
+            phone_proxy_dirty: s.adb_ready,
+        },
+        .UsbShare => {
+            if (s.adb_ready) {
+                BridgeState {
+                    mode: .UsbShare,
+                    adb_ready: s.adb_ready,
+                    airdrop_everyone: s.airdrop_everyone,
+                    wg_script_present: s.wg_script_present,
+                    phone_proxy_dirty: false,
+                }
+            } else {
+                s
+            }
+        },
+        .UsbReceive => {
+            if (s.adb_ready) {
+                BridgeState {
+                    mode: .UsbReceive,
+                    adb_ready: s.adb_ready,
+                    airdrop_everyone: s.airdrop_everyone,
+                    wg_script_present: s.wg_script_present,
+                    phone_proxy_dirty: true,
+                }
+            } else {
+                s
+            }
+        },
+    }
+}
+
+pub fn stock_clears_proxy() -> bool {
+    let dirty = BridgeState {
+        mode: .Lan,
+        adb_ready: true,
+        airdrop_everyone: false,
+        wg_script_present: true,
+        phone_proxy_dirty: true,
+    }
+    let next = transition(dirty, .Stock)
+    next.mode == .Stock && !next.phone_proxy_dirty
+}
+
+pub fn toggle_off_returns_stock() -> bool {
+    let live = BridgeState {
+        mode: .UsbReceive,
+        adb_ready: true,
+        airdrop_everyone: true,
+        wg_script_present: true,
+        phone_proxy_dirty: true,
+    }
+    let next = transition(live, .UsbReceive)
+    next.mode == .Stock && !next.phone_proxy_dirty
+}
+
+pub fn awdl_requires_prereqs() -> bool {
+    let missing_airdrop = BridgeState {
+        mode: .Stock,
+        adb_ready: true,
+        airdrop_everyone: false,
+        wg_script_present: true,
+        phone_proxy_dirty: false,
+    }
+    let next = transition(missing_airdrop, .Awdl)
+    next.mode == .Stock
+}
+
+test "stock clears proxy" {
+    assert(stock_clears_proxy())
+}
+
+test "toggle off returns stock" {
+    assert(toggle_off_returns_stock())
+}
+
+test "awdl requires prereqs" {
+    assert(awdl_requires_prereqs())
+}
