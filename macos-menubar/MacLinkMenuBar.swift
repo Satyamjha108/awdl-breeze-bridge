@@ -45,7 +45,7 @@ struct MacLinkApp: App {
 
         MenuBarExtra {
             MacLinkRootView(vm: vm, compactPopover: true)
-                .frame(width: 372)
+                .frame(width: 372, height: 590)
         } label: {
             Image(systemName: vm.menuIconName)
                 .symbolRenderingMode(.hierarchical)
