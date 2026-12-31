@@ -114,6 +114,7 @@ Download verified binaries with `SHA256SUMS.txt` from **[Release v1.3.0](https:/
 
 | Artifact | File | Purpose |
 | --- | --- | --- |
+| `MacLink-macOS` | [`MacLink-3.2.dmg`](https://github.com/Satyamjha108/maclink-hotspot/releases/download/v1.3.0/MacLink-3.2.dmg) | Native macOS Liquid Glass app (`767 KB`, SHA-256 `e55187fa…9a89`) |
 | `MacLinkHotspot-apk` | `app-debug.apk` | 5-mode Android control app |
 | `owl-android-arm64` | `owl` | User-space AWDL daemon (`seemoo-lab/owl`) |
 | `breeze-qca_cld3_adrastea` | `qca_cld3_adrastea.ko` | Patched module for `breeze` / `5.10.209-gki` |
